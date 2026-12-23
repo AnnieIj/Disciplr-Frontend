@@ -221,6 +221,34 @@ beforeEach(() => {
 If you mock a Zustand hook, clear the mock and provide a fresh return value in
 `beforeEach`, as shown in `src/pages/__tests__/PendingValidations.test.tsx`.
 
+## Playwright E2E Projects
+
+The Playwright config runs three browser projects against the built preview app:
+
+| Project | Specs | Command |
+| --- | --- | --- |
+| `chromium` | All specs under `e2e/` (including the a11y sweep and verifier batch) | `pnpm run test:e2e -- --project=chromium` |
+| `firefox` | `e2e/journeys.spec.ts`, `e2e/theme.spec.ts`, `e2e/notifications.spec.ts` | `pnpm run test:e2e -- --project=firefox` |
+| `webkit` | `e2e/journeys.spec.ts`, `e2e/theme.spec.ts`, `e2e/notifications.spec.ts` | `pnpm run test:e2e -- --project=webkit` |
+
+Run every project with `pnpm run test:e2e`, or target one engine with
+`--project=<name>`. The a11y sweep stays Chromium-only to keep CI runtime
+bounded. The `e2e` CI job installs all three browsers with
+`pnpm exec playwright install --with-deps chromium firefox webkit` and caches
+`~/.cache/ms-playwright` under a browser-set key.
+
+Local first-time setup:
+
+```bash
+pnpm exec playwright install chromium firefox webkit
+```
+
+Traces are retained on failure for every project (`trace: 'retain-on-failure'`)
+and uploaded from `test-results/` by the CI e2e job. If a test has a real
+engine-specific limitation, skip it narrowly with
+`test.skip(browserName === 'webkit', 'reason')` and a comment, instead of
+removing the whole project or spec from a browser.
+
 ## Design-System Jest Patterns
 
 The design-system package is tested separately because it runs token loaders and
