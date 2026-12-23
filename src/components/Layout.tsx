@@ -356,7 +356,10 @@ export default function Layout({ children }: LayoutProps) {
               to="/analytics"
               className="header-link"
               aria-current={
-                location.pathname === "/analytics" ? "page" : undefined
+                location.pathname === "/analytics" ||
+                /^\/organizations\/[^/]+\/analytics\/?$/.test(location.pathname)
+                  ? "page"
+                  : undefined
               }
             >
               <Text role="caption" as="span">

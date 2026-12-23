@@ -103,7 +103,7 @@ export type AnalyticsChartsProps = {
   chartData: PeriodRow[]
   period: string
   vaultStatusData: { name: string; value: number }[]
-  teamChartData: { name: string; rate: number }[]
+  teamChartData?: { name: string; rate: number }[]
   showComparison: boolean
   chartAnimationEnabled: boolean
   tooltipStyle: object
@@ -123,6 +123,7 @@ export default function AnalyticsCharts({
   isLoading,
 }: AnalyticsChartsProps) {
   const t = useT()
+  const teamData = teamChartData ?? []
   const hasChartData = chartData.length > 0
   const shownPeriod = periodLabel(period, t)
   const emptyMsg = t('analytics.charts.emptyWithPeriod', { period: shownPeriod })
@@ -250,10 +251,10 @@ export default function AnalyticsCharts({
 
   // section === 'team'
   if (isLoading) return <Skeleton height={160} data-testid="chart-skeleton" />
-  if (teamChartData.length === 0) return <EmptyState message={emptyMsg} />
+  if (teamData.length === 0) return <EmptyState message={emptyMsg} />
   return (
     <ResponsiveContainer width="100%" height={160}>
-      <BarChart data={teamChartData}>
+      <BarChart data={teamData}>
         <XAxis dataKey="name" stroke={seriesColors.axis} tick={{ fill: seriesColors.axis, fontSize: 11 }} />
         <YAxis stroke={seriesColors.axis} tick={{ fill: seriesColors.axis, fontSize: 11 }} unit="%" />
         <Bar dataKey="rate" fill={seriesColors.success} radius={[4, 4, 0, 0]} isAnimationActive={chartAnimationEnabled} />

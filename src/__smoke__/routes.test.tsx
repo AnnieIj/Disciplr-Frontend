@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from 'vitest'
 import App from '../App'
 
 const routes = ['/', '/dashboard', '/vaults', '/transactions', '/docs', '/vaults/1', '/vaults/1/transactions', '/vaults/create', '/verifier', '/verifier/history', '/help', '/analytics', '/notifications', '/notifications/settings', '/nope']
-const protectedRoutes = ['/vaults/create', '/verifier/queue', '/verifier/queue/v1']
+const protectedRoutes = ['/vaults/create', '/verifier/queue', '/verifier/queue/v1', '/organizations/org-1/analytics']
 
 describe('smoke', () => {
   for (const r of routes) {

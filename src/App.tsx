@@ -38,7 +38,7 @@ const PageFallback = <Skeleton className="w-full h-screen" />
 
 /**
  * Route authorization invariant:
- * - Routes that mutate or expose wallet-scoped state MUST be wrapped in
+ * - Routes that mutate or expose wallet/org-scoped state MUST be wrapped in
  *   <RequireWallet /> so unauthenticated users cannot reach them.
  * - Routes that are read-only/public MUST NOT be wrapped, so they remain
  *   reachable without a connected wallet.
@@ -69,11 +69,12 @@ function LazyRoute({ children }: ProtectedRouteProps) {
 /**
  * Route table invariants (regression coverage in src/App.test.tsx):
  * 1. Protected paths: /vaults/create, /verifier/queue,
- *    /verifier/queue/:vaultId. These require a connected wallet.
+ *    /verifier/queue/:vaultId, /organizations/:orgId/analytics. These require
+ *    a connected wallet.
  * 2. Public paths: /, /dashboard, /vaults, /vaults/:id, /vaults/:id/transactions,
  *    /transactions, /verifier, /verifier/history, /help, /help/search.
- * 3. Lazy paths: /analytics, /notifications, /notifications/settings,
- *    /vaults/:id/transactions.
+ * 3. Lazy paths: /analytics, /organizations/:orgId/analytics, /notifications,
+ *    /notifications/settings, /vaults/:id/transactions.
  * 4. Unknown paths fall through to NotFound (deterministic 404).
  * 5. Route order matters: more specific paths must be declared before
  *    wildcard/param routes that could shadow them.
@@ -83,6 +84,7 @@ const PROTECTED_PATHS = [
   '/verifier/queue',
   '/verifier/queue/:vaultId',
   '/settings/privacy',
+  '/organizations/:orgId/analytics',
 ] as const
 
 // Wrap a route's page element in a per-route ErrorBoundary so that an
@@ -153,6 +155,18 @@ export default function App() {
                     <RouteErrorBoundary>
                       <LazyRoute>
                         <Analytics />
+                      </LazyRoute>
+                    </RouteErrorBoundary>
+                  }
+                />
+                <Route
+                  path="/organizations/:orgId/analytics"
+                  element={
+                    <RouteErrorBoundary>
+                      <LazyRoute>
+                        <ProtectedRoute routeKey="/organizations/:orgId/analytics">
+                          <Analytics />
+                        </ProtectedRoute>
                       </LazyRoute>
                     </RouteErrorBoundary>
                   }

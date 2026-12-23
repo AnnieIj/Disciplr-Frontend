@@ -130,10 +130,3 @@ export function computeBenchmarkData(kpis: { averageSuccessRate: number; totalMi
     { id: 'milestonesPerMonth', you: kpis.totalMilestones, platform: 5, unit: '' },
   ]
 }
-
-export const TEAM_CHART_DATA = [
-  { name: 'Alice', rate: 94 },
-  { name: 'Bob', rate: 78 },
-  { name: 'Carol', rate: 88 },
-  { name: 'Dave', rate: 65 },
-]
