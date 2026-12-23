@@ -234,6 +234,13 @@ export function useNotificationSync(): void {
         previousIdsRef.current = new Set(derivedItems.map((item) => item.id));
         setNotification(derivedItems);
         setPagination(null, null);
+      // Vault names can be duplicated, so match activity by immutable vault IDs.
+      const ids = new Set(relevantVaults.map((vault) => vault.id));
+      const relevantActivity = activity.filter((item) =>
+        (typeof item.vaultId === "string" && ids.has(item.vaultId)) ||
+        item.from === address ||
+        item.to === address
+      );
         readyOwnerRef.current = address;
         return;
       }

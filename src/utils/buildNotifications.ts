@@ -50,7 +50,10 @@ export function buildNotifications(
     const mapping = ACTIVITY_TYPES[item.type as VaultActivityRecord["type"]];
     if (!mapping || typeof item.vault !== "string") continue;
 
-    const vault = validVaults.find((candidate) => candidate.name === item.vault);
+    const activityVaultId = typeof item.vaultId === "string" ? item.vaultId : undefined;
+    const vault = activityVaultId !== undefined
+      ? validVaults.find((candidate) => candidate.id === activityVaultId)
+      : validVaults.find((candidate) => candidate.name === item.vault);
     const vaultId = typeof vault?.id === "string" ? vault.id : undefined;
     if (!enabledFor(mapping.category, vaultId, preferences)) continue;
 
