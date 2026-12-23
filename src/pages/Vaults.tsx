@@ -26,7 +26,7 @@ import {
   readVaultsPageSize,
 } from "../utils/pageSizePref";
 import type { Vault } from "../types/vault";
-import { useOnRecovered } from "../hooks/useOnRecovered";
+import { useCachedQuery } from "../hooks/useCachedQuery";
 import { useT, type MessageKey } from "../i18n";
 
 const SCOPE_LABEL_KEYS: Record<VaultScope, MessageKey> = {
@@ -61,11 +61,19 @@ export default function Vaults() {
   const queryState = useMemo(() => parseVaultsQuery(searchParams), [searchParams]);
   const { scope, status, q, sort, page } = queryState;
 
-  const [vaults, setVaults] = useState<Vault[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [reloadToken, setReloadToken] = useState(0);
   const [pageSize, setPageSize] = useState(() => readVaultsPageSize());
+  // Vault list via the shared cached-query hook (#1807): subscribes to the
+  // "vaults" cache key so invalidateVaultCaches and focus/recovery
+  // revalidation refresh this view without a manual reload.
+  const { data: vaults, error: queryError, status: queryStatus, refetch } = useCachedQuery<Vault[]>(
+    "vaults",
+    () => listVaults(),
+  );
+  const loading = queryStatus === "pending" && vaults === undefined;
+  const error = queryError ? queryError.message : null;
+  const retry = useCallback(() => {
+    void refetch();
+  }, [refetch]);
 
   // Search input with 200ms debounce
   const [searchInput, setSearchInput] = useState(q);
@@ -112,36 +120,9 @@ export default function Vaults() {
   const normalizedUserAddress = isWalletConnected ? address?.trim() : null;
   const requiresWallet = scope === "mine" || scope === "verifying";
 
-  // Data fetching
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    setError(null);
-
-    // listVaults has no creator filter; scope ("mine"/"verifying") is applied
-    // client-side by filterVaults below.
-    listVaults()
-      .then((loaded) => {
-        if (!cancelled) {
-          setVaults(loaded);
-          setLoading(false);
-        }
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) {
-          setError(err instanceof Error ? err.message : "Could not load vaults.");
-          setLoading(false);
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [scope, normalizedUserAddress, reloadToken]);
-
-  const retry = () => {
-    setReloadToken((prev) => prev + 1);
-  };
+  // listVaults has no creator filter; scope ("mine"/"verifying") is applied
+  // client-side by filterVaults below. Fetching, caching, focus revalidation,
+  // and recovery revalidation are handled by useCachedQuery above.
 
   // Filter and sort
   const filteredVaults = useMemo(() => {
@@ -198,9 +179,6 @@ export default function Vaults() {
     updateQueryParams({ status: nextStatus, page: 1 });
     tabButtonRefs.current[nextIndex]?.focus();
   };
-
-  // Refetch automatically when connectivity recovers.
-  useOnRecovered(retry);
 
   return (
     <div style={{ maxWidth: 1200, margin: "0 auto", padding: "var(--spacing-4)" }}>

@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { useVaultDetail } from "../useVaultDetail";
+import { clearCache } from "../../services/queryCache";
 import { getVault } from "../../services/vaultService";
 import { MASTER_VAULTS } from "../../fixtures/vaults";
 import type { Vault } from "../../types/vault";
@@ -17,6 +18,7 @@ const validVault: Vault = MASTER_VAULTS["1"];
 describe("useVaultDetail", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    clearCache();
   });
 
   afterEach(() => {
