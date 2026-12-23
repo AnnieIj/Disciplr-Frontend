@@ -1,15 +1,10 @@
 import React from "react";
 import { Tooltip } from "./Tooltip";
 import { logger } from "../utils/logger";
+import { useT, type MessageKey } from "../i18n";
+import type { VaultStatus } from "../types/vault";
 
-export type ChipStatus =
-  | "active"
-  | "pending_validation"
-  | "completed"
-  | "failed"
-  | "cancelled"
-  | "approved"
-  | "rejected";
+export type ChipStatus = VaultStatus | "approved" | "rejected";
 
 export interface StatusChipProps {
   status: ChipStatus;
@@ -22,51 +17,83 @@ export interface StatusChipProps {
 
 const STATUS_CONFIG: Record<
   ChipStatus,
-  { defaultLabel: string; color: string; bg: string; description: string }
+  { labelKey: MessageKey; descriptionKey: MessageKey; color: string; bg: string }
 > = {
   active: {
-    defaultLabel: "Active",
+    labelKey: "status.active",
+    descriptionKey: "status.activeDescription",
     color: "var(--accent)",
     bg: "var(--accent-transparent)",
-    description: "This vault is currently active.",
   },
   completed: {
-    defaultLabel: "Completed",
+    labelKey: "status.completed",
+    descriptionKey: "status.completedDescription",
     color: "var(--success-text)",
     bg: "color-mix(in srgb, var(--success) 10%, transparent)",
-    description: "All milestones have been completed.",
   },
   failed: {
-    defaultLabel: "Failed",
+    labelKey: "status.failed",
+    descriptionKey: "status.failedDescription",
     color: "var(--danger)",
     bg: "color-mix(in srgb, var(--danger) 10%, transparent)",
-    description: "This operation failed.",
   },
   cancelled: {
-    defaultLabel: "Cancelled",
+    labelKey: "status.cancelled",
+    descriptionKey: "status.cancelledDescription",
     color: "var(--muted)",
     bg: "color-mix(in srgb, var(--muted) 10%, transparent)",
-    description: "This vault has been cancelled.",
   },
   pending_validation: {
-    defaultLabel: "Pending Validation",
+    labelKey: "status.pendingValidation",
+    descriptionKey: "status.pendingValidationDescription",
     color: "var(--warning-text)",
     bg: "color-mix(in srgb, var(--warning) 10%, transparent)",
-    description: "Awaiting verifier validation.",
   },
   approved: {
-    defaultLabel: "Approved",
+    labelKey: "status.approved",
+    descriptionKey: "status.approvedDescription",
     color: "var(--success-text)",
     bg: "color-mix(in srgb, var(--success) 10%, transparent)",
-    description: "This milestone has been approved.",
   },
   rejected: {
-    defaultLabel: "Rejected",
+    labelKey: "status.rejected",
+    descriptionKey: "status.rejectedDescription",
     color: "var(--danger)",
     bg: "color-mix(in srgb, var(--danger) 10%, transparent)",
-    description: "This milestone was rejected.",
   },
 };
+
+const VAULT_STATUS_LABEL_KEYS: Record<VaultStatus, MessageKey> = {
+  active: "status.active",
+  pending_validation: "status.pendingValidation",
+  completed: "status.completed",
+  failed: "status.failed",
+  cancelled: "status.cancelled",
+};
+
+function isKnownStatus(status: string): status is ChipStatus {
+  return Object.prototype.hasOwnProperty.call(STATUS_CONFIG, status);
+}
+
+function isVaultStatus(status: string): status is VaultStatus {
+  return Object.prototype.hasOwnProperty.call(VAULT_STATUS_LABEL_KEYS, status);
+}
+
+function translateStatus(status: string, t: ReturnType<typeof useT>): string {
+  if (isVaultStatus(status)) {
+    return t(VAULT_STATUS_LABEL_KEYS[status]);
+  }
+  if (status === "approved" || status === "rejected") {
+    return t(STATUS_CONFIG[status].labelKey);
+  }
+  return t("status.unknown");
+}
+
+/** Return the localized label for a vault status, or a neutral label if unknown. */
+export function useStatusLabel(status: string): string {
+  const t = useT();
+  return translateStatus(status, t);
+}
 
 const SIZE_STYLES = {
   sm: { padding: "2px 8px", fontSize: "11px" },
@@ -88,26 +115,25 @@ export const StatusChip: React.FC<StatusChipProps> = ({
   size = "md",
   className = "",
 }) => {
-  const isKnown = Boolean(
-    status && Object.prototype.hasOwnProperty.call(STATUS_CONFIG, status)
-  );
+  const t = useT();
+  const isKnown = status !== "" && isKnownStatus(status);
 
   if (!isKnown) {
     logger.warn(`Unrecognized status encountered in StatusChip: "${String(status)}"`);
   }
 
-  const config = isKnown
+  const config = isKnownStatus(status)
     ? STATUS_CONFIG[status]
     : {
-        defaultLabel: status ? String(status) : "Unknown",
+        labelKey: "status.unknown" as const,
+        descriptionKey: "status.unknownDescription" as const,
         color: "var(--muted)",
         bg: "color-mix(in srgb, var(--muted) 10%, transparent)",
-        description: status ? `Unknown status: ${String(status)}` : "Unknown status",
       };
 
   const sizeStyle = SIZE_STYLES[size];
-  const displayLabel = label ?? config.defaultLabel;
-  const tooltipContent = tooltip ?? config.description;
+  const displayLabel = label ?? translateStatus(status, t);
+  const tooltipContent = tooltip ?? t(config.descriptionKey);
   const shouldBeFocusable = tooltip !== undefined;
 
   const chip = (

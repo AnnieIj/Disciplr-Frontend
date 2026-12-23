@@ -2,6 +2,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useId, useState } from "react";
 import type { PaginationResult } from "@/utils/paginate";
 import { FULL_PAGE_LIST_LIMIT, getPageControls } from "@/utils/paginationWindow";
+import { useT } from "../i18n";
 
 interface PaginationProps {
   pagination: Pick<
@@ -23,10 +24,11 @@ interface PaginationProps {
 export function Pagination({
   pagination,
   onPageChange,
-  ariaLabel = "Pagination",
+  ariaLabel,
   className = "",
   showJumpToPage = false,
 }: PaginationProps) {
+  const t = useT();
   const { currentPage, pageCount, totalItems } = pagination;
   const isFirstPage = currentPage <= 1;
   const isLastPage = currentPage >= pageCount;
@@ -48,7 +50,7 @@ export function Pagination({
       requested < 1 ||
       requested > pageCount
     ) {
-      setJumpError(`Enter a page number between 1 and ${pageCount}.`);
+      setJumpError(t("pagination.invalidPageRange", { pageCount }));
       return;
     }
 
@@ -61,11 +63,11 @@ export function Pagination({
 
   return (
     <nav
-      aria-label={ariaLabel}
+      aria-label={ariaLabel ?? t("pagination.ariaLabel")}
       className={`flex flex-col items-center justify-center gap-3 ${className}`}
     >
       <p className="text-sm text-[var(--muted)]" aria-live="polite">
-        Page {currentPage} of {pageCount}
+        {t("pagination.pageStatus", { currentPage, pageCount })}
       </p>
 
       <div className="flex flex-wrap items-center justify-center gap-2">
@@ -74,10 +76,10 @@ export function Pagination({
           disabled={isFirstPage}
           onClick={() => onPageChange(currentPage - 1)}
           className="inline-flex items-center gap-1 rounded bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)] disabled:cursor-not-allowed disabled:opacity-50"
-          aria-label="Go to previous page"
+          aria-label={t("pagination.goPreviousPage")}
         >
           <ChevronLeft aria-hidden="true" size={16} />
-          Previous
+          {t("pagination.previous")}
         </button>
 
         <div className="flex flex-wrap justify-center gap-1">
@@ -95,7 +97,7 @@ export function Pagination({
                 key={page}
                 type="button"
                 onClick={() => onPageChange(page)}
-                aria-label={`Go to page ${page}`}
+                aria-label={t("pagination.goToPage", { page })}
                 aria-current={page === currentPage ? "page" : undefined}
                 className={`h-9 min-w-9 rounded px-3 text-sm font-medium ${
                   page === currentPage
@@ -114,9 +116,9 @@ export function Pagination({
           disabled={isLastPage}
           onClick={() => onPageChange(currentPage + 1)}
           className="inline-flex items-center gap-1 rounded bg-[var(--accent)] px-3 py-2 text-sm text-[var(--bg)] disabled:cursor-not-allowed disabled:opacity-50"
-          aria-label="Go to next page"
+          aria-label={t("pagination.goNextPage")}
         >
-          Next
+          {t("pagination.next")}
           <ChevronRight aria-hidden="true" size={16} />
         </button>
       </div>
@@ -133,7 +135,7 @@ export function Pagination({
           onSubmit={handleJumpSubmit}
         >
           <label className="text-sm text-[var(--muted)]" htmlFor={jumpInputId}>
-            Jump to page
+            {t("pagination.jumpToPage")}
           </label>
           <input
             id={jumpInputId}
@@ -154,7 +156,7 @@ export function Pagination({
             type="submit"
             className="h-9 rounded bg-[var(--surface)] px-3 text-sm font-medium text-[var(--text)] ring-1 ring-gray-300 hover:bg-gray-100"
           >
-            Go
+            {t("pagination.go")}
           </button>
           {jumpError && (
             <p
@@ -168,7 +170,9 @@ export function Pagination({
         </form>
       )}
 
-      <span className="sr-only">{totalItems} total items</span>
+      <span className="sr-only">
+        {t("pagination.totalItems", { count: totalItems })}
+      </span>
     </nav>
   );
 }

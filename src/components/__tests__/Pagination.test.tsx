@@ -4,6 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 import { Pagination } from "../Pagination";
 import { paginate } from "@/utils/paginate";
 import { FULL_PAGE_LIST_LIMIT, MAX_PAGE_CONTROLS } from "@/utils/paginationWindow";
+import { LocaleProvider } from "../../i18n";
+import { es } from "../../i18n/es";
 
 const items = Array.from({ length: 12 }, (_, index) => index);
 
@@ -27,6 +29,26 @@ describe("Pagination", () => {
     );
     expect(screen.getByRole("button", { name: "Go to page 1" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Go to page 3" })).toBeEnabled();
+  });
+
+  it("localizes controls in Spanish while preserving the aria label override", () => {
+    render(
+      <LocaleProvider initialLocale="es" catalogs={{ es }}>
+        <Pagination
+          pagination={paginate(items, 2, 5)}
+          onPageChange={vi.fn()}
+          ariaLabel="Custom pagination"
+        />
+      </LocaleProvider>,
+    );
+
+    expect(
+      screen.getByRole("navigation", { name: "Custom pagination" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Página 2 de 3")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Ir a la página anterior" }),
+    ).toBeInTheDocument();
   });
 
   it("calls onPageChange for previous, next, and numbered pages", () => {

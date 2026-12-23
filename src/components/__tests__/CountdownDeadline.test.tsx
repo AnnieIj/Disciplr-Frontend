@@ -1,6 +1,8 @@
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CountdownDeadline, timeRemaining } from '../CountdownDeadline';
+import { LocaleProvider } from '../../i18n';
+import { es } from '../../i18n/es';
 
 describe('timeRemaining', () => {
   const now = new Date('2026-06-18T12:00:00Z');
@@ -58,6 +60,20 @@ describe('CountdownDeadline', () => {
     render(<CountdownDeadline deadline="2026-06-20T12:00:00Z" prefix="Deadline:" />);
 
     expect(screen.getByText('Deadline: 2d 0h remaining')).toBeInTheDocument();
+  });
+
+  it('localizes countdown units and deadline labels in Spanish', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-06-18T12:00:00Z'));
+
+    render(
+      <LocaleProvider initialLocale="es" catalogs={{ es }}>
+        <CountdownDeadline deadline="2026-06-20T12:00:00Z" />
+      </LocaleProvider>,
+    );
+
+    expect(screen.getByText('Quedan 2 días y 0 horas')).toBeInTheDocument();
+    expect(screen.getByLabelText(/Fecha límite/)).toBeInTheDocument();
   });
 
   it('updates on an interval and cleans up when unmounted', () => {
