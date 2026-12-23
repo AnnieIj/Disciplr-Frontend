@@ -10,6 +10,13 @@ import { useAnalyticsExport } from '../hooks/useAnalyticsExport'
 import { useServerExport } from '../hooks/useServerExport'
 import { useAnalyticsData } from '../hooks/useAnalyticsData'
 import { isApiEnabled } from '../services/api'
+import {
+  analyticsGoalsStorageKey,
+  DEFAULT_ANALYTICS_GOALS,
+  readGoals,
+  writeGoals,
+  type AnalyticsGoals,
+} from '../utils/analyticsGoals'
 
 import { buildAnalyticsSeriesColors, getAnalyticsChartTokens } from './analyticsTheme'
 import type { ChartLegendEntry } from '../components/ChartLegend'
@@ -62,11 +69,37 @@ export default function Analytics() {
   const [showMovingAverage, setShowMovingAverage] = useState(false)
   const [customFrom, setCustomFrom] = useState('')
   const [customTo, setCustomTo] = useState('')
-  const [goalRate, setGoalRate] = useState('90')
-  const [goalCapital, setGoalCapital] = useState('5000')
   const wallet = useOptionalWallet()
-  const isDemo = wallet?.isDemo ?? false
   const walletAddress = wallet?.address ?? null
+  const goalsStorageKey = analyticsGoalsStorageKey(walletAddress)
+  const [storedGoals, setStoredGoals] = useState(() => ({
+    storageKey: goalsStorageKey,
+    goals: readGoals(walletAddress),
+  }))
+  // Derive from the active key immediately so goals from the previous wallet
+  // are never rendered during the effect that synchronizes state on a switch.
+  const goals = storedGoals.storageKey === goalsStorageKey
+    ? storedGoals.goals
+    : readGoals(walletAddress)
+  const isDemo = wallet?.isDemo ?? false
+
+  useEffect(() => {
+    setStoredGoals({ storageKey: goalsStorageKey, goals: readGoals(walletAddress) })
+  }, [goalsStorageKey, walletAddress])
+
+  const updateGoals = useCallback((nextGoals: AnalyticsGoals) => {
+    setStoredGoals({ storageKey: goalsStorageKey, goals: nextGoals })
+  }, [goalsStorageKey])
+
+  const persistGoals = useCallback(() => {
+    writeGoals(walletAddress, goals)
+  }, [walletAddress, goals])
+
+  const resetGoals = useCallback(() => {
+    const defaults = { ...DEFAULT_ANALYTICS_GOALS }
+    updateGoals(defaults)
+    writeGoals(walletAddress, defaults)
+  }, [updateGoals, walletAddress])
 
   const setPeriod = useCallback((p: Period) => {
     setPeriodInternal(p)
@@ -283,10 +316,12 @@ export default function Analytics() {
       <GoalsSection
         kpis={kpis}
         seriesColors={seriesColors}
-        goalRate={goalRate}
-        goalCapital={goalCapital}
-        onGoalRateChange={setGoalRate}
-        onGoalCapitalChange={setGoalCapital}
+        goalRate={goals.goalRate}
+        goalCapital={goals.goalCapital}
+        onGoalRateChange={(goalRate) => updateGoals({ ...goals, goalRate })}
+        onGoalCapitalChange={(goalCapital) => updateGoals({ ...goals, goalCapital })}
+        onGoalsBlur={persistGoals}
+        onResetGoals={resetGoals}
       />
 
       {/* ── SECTION 8: Team / Organization Analytics ── */}

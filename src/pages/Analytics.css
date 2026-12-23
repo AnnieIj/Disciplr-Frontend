@@ -473,6 +473,23 @@
   font-weight: 600;
 }
 
+.goals-reset {
+  margin-left: auto;
+  padding: 0.25rem 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.82rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.goals-reset:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
 .goal-label {
   color: var(--muted);
   font-size: 0.82rem;
