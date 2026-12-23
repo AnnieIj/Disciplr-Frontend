@@ -26,20 +26,14 @@ const SORT_LABELS: Record<string, string> = {
   status: 'Status',
 }
 
-function Skeleton() {
-  return (
-    <div
-      data-testid="skeleton"
-      style={{
-        height: 72,
-        background: 'var(--surface, #1e293b)',
-        border: '1px solid var(--border, #334155)',
-        borderRadius: 'var(--radius, 8px)',
-        animation: 'pulse 1.5s ease-in-out infinite',
-      }}
-    />
-  )
-}
+const STATUS_LABEL_KEYS: Record<VaultStatusFilter, MessageKey> = {
+  all: "vaults.status.all",
+  active: "vaults.status.active",
+  pending_validation: "vaults.status.pending_validation",
+  completed: "vaults.status.completed",
+  failed: "vaults.status.failed",
+  cancelled: "vaults.status.cancelled",
+};
 
 const controlStyle = {
   background: 'var(--bg)',
@@ -152,17 +146,7 @@ export function VaultsInner({
             View and manage your productivity vaults.
           </Text>
         </div>
-        <Link
-          to="/vaults/create"
-          style={{
-            background: 'var(--accent)', color: 'var(--bg)',
-            padding: '0.6rem 1.25rem', borderRadius: 'var(--radius)',
-            fontWeight: 600, fontSize: 14, textDecoration: 'none',
-            display: 'inline-block',
-          }}
-        >
-          + Create Vault
-        </Link>
+        <Link to="/vaults/create" className="header-link header-cta">{t("vaults.createCta")}</Link>
       </div>
 
       <section
@@ -243,12 +227,31 @@ export function VaultsInner({
           )}
           <Link to="/vaults/create">Create your first vault</Link>
         </div>
-      )}
-
-      {status === 'error' && (
-        <div style={{ textAlign: 'center', padding: '3rem 1rem' }}>
-          <Text role="body" as="p">Failed to load vaults.</Text>
-          <button onClick={retry}>Retry</button>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <label htmlFor="vault-sort-select" style={{ fontSize: 14, color: "var(--muted)" }}>
+            {t("vaults.sort.label")}
+          </label>
+          <select
+            id="vault-sort-select"
+            value={sort}
+            onChange={(e) => updateQueryParams({ sort: e.target.value as VaultSort, page: 1 })}
+            aria-label={t("vaults.sort.ariaLabel")}
+            style={{
+              padding: "8px 12px",
+              borderRadius: "var(--radius)",
+              border: "1px solid var(--border)",
+              background: "var(--surface)",
+              color: "var(--text)",
+              font: "inherit",
+              fontSize: 14,
+            }}
+          >
+            {VALID_SORTS.map((s) => (
+              <option key={s} value={s}>
+                {t(SORT_LABEL_KEYS[s])}
+              </option>
+            ))}
+          </select>
         </div>
       )}
 

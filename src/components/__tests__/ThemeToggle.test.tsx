@@ -1,32 +1,139 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import '@testing-library/jest-dom';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import ThemeToggle from '../ThemeToggle';
+import { ThemeProvider } from '../../context/ThemeContext';
 
-const toggleTheme = vi.fn();
+function renderThemeToggle() {
+  return render(
+    <ThemeProvider>
+      <ThemeToggle />
+    </ThemeProvider>
+  );
+}
 
-vi.mock('../../context/ThemeContext', () => ({
-  useTheme: () => ({ theme: 'light', toggleTheme }),
-}));
-
-describe('ThemeToggle accessibility', () => {
+describe('ThemeToggle component', () => {
   beforeEach(() => {
-    toggleTheme.mockReset();
+    vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => ({
+      matches: false,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    } as unknown as MediaQueryList));
+    localStorage.clear();
+    document.documentElement.removeAttribute('data-theme');
   });
 
-  test('is reachable and activates on Enter and Space', () => {
-    render(<ThemeToggle />);
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
 
-    const button = screen.getByRole('button', { name: /switch to dark mode/i });
-    button.focus();
+  it('clicking cycles through the documented preference order (system -> light -> dark -> system)', () => {
+    renderThemeToggle();
+    const toggleBtn = screen.getByRole('button');
 
-    expect(button).toHaveFocus();
-    expect(button).toHaveClass('theme-toggle');
+    // Initial state: default is 'system'
+    expect(toggleBtn).toHaveAttribute('aria-label', 'Switch to light mode');
+    expect(toggleBtn).toHaveAttribute('aria-pressed', 'mixed');
 
-    fireEvent.keyDown(button, { key: 'Enter' });
+    // Click 1: system -> light
+    fireEvent.click(toggleBtn);
+    expect(toggleBtn).toHaveAttribute('aria-label', 'Switch to dark mode');
+    expect(toggleBtn).toHaveAttribute('aria-pressed', 'false');
 
-    expect(toggleTheme).toHaveBeenCalledTimes(1);
+    // Click 2: light -> dark
+    fireEvent.click(toggleBtn);
+    expect(toggleBtn).toHaveAttribute('aria-label', 'Switch to system mode');
+    expect(toggleBtn).toHaveAttribute('aria-pressed', 'true');
 
-    fireEvent.keyDown(button, { key: ' ' });
+    // Click 3: dark -> system (returns to starting preference)
+    fireEvent.click(toggleBtn);
+    expect(toggleBtn).toHaveAttribute('aria-label', 'Switch to light mode');
+    expect(toggleBtn).toHaveAttribute('aria-pressed', 'mixed');
+  });
 
-    expect(toggleTheme).toHaveBeenCalledTimes(2);
+  it('renders fallback safely with tampered stored preference like <b>', () => {
+    localStorage.setItem('disciplr-theme', '<b>');
+
+    renderThemeToggle();
+    const toggleBtn = screen.getByRole('button');
+
+    // Tampered value falls back gracefully without throwing
+    expect(toggleBtn).toBeInTheDocument();
+    expect(toggleBtn).toHaveAttribute('aria-label', 'Switch to light mode');
+    expect(toggleBtn).toHaveAttribute('aria-pressed', 'mixed');
+
+    // Verify it can still cycle normally
+    fireEvent.click(toggleBtn);
+    expect(toggleBtn).toHaveAttribute('aria-label', 'Switch to dark mode');
+    expect(toggleBtn).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('handles "evil" stored preference by showing fallback and cycling three times returns to starting preference', () => {
+    localStorage.setItem('disciplr-theme', 'evil');
+
+    renderThemeToggle();
+    const toggleBtn = screen.getByRole('button');
+
+    // Starting preference is fallback 'system'
+    expect(toggleBtn).toHaveAttribute('aria-label', 'Switch to light mode');
+    expect(toggleBtn).toHaveAttribute('aria-pressed', 'mixed');
+
+    // Clicking three times returns to the starting preference
+    fireEvent.click(toggleBtn); // system -> light
+    expect(toggleBtn).toHaveAttribute('aria-label', 'Switch to dark mode');
+    expect(toggleBtn).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.click(toggleBtn); // light -> dark
+    expect(toggleBtn).toHaveAttribute('aria-label', 'Switch to system mode');
+    expect(toggleBtn).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(toggleBtn); // dark -> system
+    expect(toggleBtn).toHaveAttribute('aria-label', 'Switch to light mode');
+    expect(toggleBtn).toHaveAttribute('aria-pressed', 'mixed');
+  });
+
+  it('supports keyboard activation via Enter and Space', async () => {
+    const user = userEvent.setup();
+    renderThemeToggle();
+    const toggleBtn = screen.getByRole('button');
+
+    toggleBtn.focus();
+    expect(toggleBtn).toHaveFocus();
+
+    // Activate with Space
+    await user.keyboard(' ');
+    expect(toggleBtn).toHaveAttribute('aria-label', 'Switch to dark mode');
+    expect(toggleBtn).toHaveAttribute('aria-pressed', 'false');
+
+    // Activate with Enter
+    await user.keyboard('{Enter}');
+    expect(toggleBtn).toHaveAttribute('aria-label', 'Switch to system mode');
+    expect(toggleBtn).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('continues rendering when localStorage throws an error', () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementationOnce(() => {
+      throw new Error('localStorage is disabled');
+    });
+
+    renderThemeToggle();
+    const toggleBtn = screen.getByRole('button');
+    expect(toggleBtn).toBeInTheDocument();
+
+    // Verify toggling still works with memory fallback
+    fireEvent.click(toggleBtn);
+    expect(toggleBtn).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('throws helpful error when rendered outside ThemeProvider', () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    expect(() => render(<ThemeToggle />)).toThrow(
+      /ThemeToggle must be rendered within a ThemeProvider/i
+    );
+
+    consoleError.mockRestore();
   });
 });

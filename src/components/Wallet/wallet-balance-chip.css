@@ -1,0 +1,50 @@
+/* ─── WalletBalanceChip ───────────────────────────────────────────────────── */
+.wallet-balance-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.2rem 0.75rem;
+    background: var(--surface-raised);
+    border: var(--border-width-1) solid var(--border);
+    border-radius: var(--radius-full);
+    white-space: nowrap;
+    min-height: 32px;
+    line-height: 1;
+}
+
+.wallet-balance-value {
+    font-weight: 600;
+    color: var(--text);
+    font-family: var(--font-mono, monospace);
+    font-size: 0.825rem;
+}
+
+.wallet-balance-currency {
+    color: var(--muted);
+    font-weight: 500;
+    font-size: 0.7rem;
+    text-transform: uppercase;
+}
+
+/* ─── Skeleton ────────────────────────────────────────────────────────────── */
+.wallet-balance-skeleton {
+    width: 80px;
+    height: 18px;
+    display: block;
+}
+
+/* ─── Error state ─────────────────────────────────────────────────────────── */
+.wallet-balance-chip--error .wallet-balance-value {
+    color: var(--danger);
+    font-weight: 700;
+}
+
+.wallet-balance-warning-icon {
+    color: var(--danger);
+    flex-shrink: 0;
+}
+
+/* ─── No trustline state ──────────────────────────────────────────────────── */
+.wallet-balance-chip--no-trustline .wallet-balance-value {
+    color: var(--muted);
+}

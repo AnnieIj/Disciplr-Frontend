@@ -1,230 +1,159 @@
-import { render, screen, fireEvent } from '@testing-library/react';
-import { vi, describe, it, expect, beforeEach } from 'vitest';
+import { render, screen, within } from '@testing-library/react';
+import '@testing-library/jest-dom';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import VerifierDashboard from '../VerifierDashboard';
-import { useVerifierStore } from '../../Zustand/Store';
+import { useVerifierStore, type ValidationTask } from '../../Zustand/Store';
+import { CRITICAL_DAYS_THRESHOLD } from '../../utils/verifierMetrics';
 
-vi.mock('../../Zustand/Store', () => ({
-  useVerifierStore: vi.fn(),
-}));
-
-const mockNavigate = vi.fn();
-vi.mock('react-router-dom', async () => {
-  const actual = await vi.importActual('react-router-dom');
-  return {
-    ...actual,
-    useNavigate: () => mockNavigate,
-  };
-});
-
-const pendingTasks = [
+const mockPendingTasks: ValidationTask[] = [
   {
-    id: 'v-1',
+    id: 'task-1',
     vaultName: 'Alpha Vault',
-    owner: '0xAAAA',
+    owner: '0x1111',
     amount: '10,000 USDC',
-    deadline: '2026-07-01',
-    daysRemaining: 10,
-    status: 'pending' as const,
-    milestone: 'Phase 1',
+    deadline: '2026-05-02T12:00:00Z', // 1 day remaining (critical, <= CRITICAL_DAYS_THRESHOLD)
+    status: 'pending',
+    milestone: 'Milestone 1',
+    criteria: ['Criteria 1'],
   },
   {
-    id: 'v-2',
+    id: 'task-2',
     vaultName: 'Beta Vault',
-    owner: '0xBBBB',
-    amount: '5,000 USDC',
-    deadline: '2026-06-20',
-    daysRemaining: 2,
-    status: 'pending' as const,
-    milestone: 'Phase 2',
-  },
-];
-
-const historyTasks = [
-  {
-    id: 'h-1',
-    vaultName: 'Gamma Vault',
-    owner: '0xCCCC',
+    owner: '0x2222',
     amount: '20,000 USDC',
-    deadline: '2026-05-01',
-    daysRemaining: 0,
-    status: 'approved' as const,
-    milestone: 'Phase 3',
-    notes: 'Looks good.',
-    decidedAt: '2026-05-02',
+    deadline: '2026-05-10T12:00:00Z', // 9 days remaining
+    status: 'pending',
+    milestone: 'Milestone 2',
+    criteria: ['Criteria 2'],
+  },
+  {
+    id: 'task-3',
+    vaultName: 'Gamma Vault',
+    owner: '0x3333',
+    amount: '30,000 USDC',
+    deadline: '2026-05-20T12:00:00Z', // 19 days remaining
+    status: 'pending',
+    milestone: 'Milestone 3',
+    criteria: ['Criteria 3'],
   },
 ];
 
-function renderPage() {
+const mockHistoryTasks: ValidationTask[] = [
+  {
+    id: 'hist-1',
+    vaultName: 'Delta Vault',
+    owner: '0x4444',
+    amount: '5,000 USDC',
+    deadline: '2026-04-20T12:00:00Z',
+    status: 'approved',
+    milestone: 'Milestone 1',
+    decidedAt: '2026-04-25T12:00:00Z',
+  },
+  {
+    id: 'hist-2',
+    vaultName: 'Epsilon Vault',
+    owner: '0x5555',
+    amount: '15,000 USDC',
+    deadline: '2026-04-15T12:00:00Z',
+    status: 'rejected',
+    milestone: 'Milestone 2',
+    decidedAt: '2026-04-18T12:00:00Z',
+  },
+];
+
+function renderDashboard() {
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={['/verifier']}>
       <VerifierDashboard />
     </MemoryRouter>
   );
 }
 
-describe('VerifierDashboard', () => {
+describe('VerifierDashboard page', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
-    (useVerifierStore as any).mockReturnValue({
-      pendingValidations: pendingTasks,
-      validationHistory: historyTasks,
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-05-01T12:00:00Z'));
+    useVerifierStore.setState({
+      pendingValidations: [...mockPendingTasks],
+      validationHistory: [...mockHistoryTasks],
     });
   });
 
-  it('renders the page heading', () => {
-    renderPage();
-    expect(screen.getByText('Verifier Dashboard')).toBeInTheDocument();
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
-  it('renders the description text', () => {
-    renderPage();
-    expect(screen.getByText(/Overview of your assigned vaults/)).toBeInTheDocument();
+  it('renders summary metrics reflecting seeded pending and history counts', () => {
+    renderDashboard();
+
+    const totalCard = screen.getByText('Total Assigned').closest('div')!;
+    expect(within(totalCard).getByRole('heading', { level: 1 })).toHaveTextContent('5');
+
+    const pendingCard = screen.getByText('Pending Validations').closest('div')!;
+    expect(within(pendingCard).getByRole('heading', { level: 1 })).toHaveTextContent('3');
+
+    const completedCard = screen.getByText('Completed').closest('div')!;
+    expect(within(completedCard).getByRole('heading', { level: 1 })).toHaveTextContent('2');
   });
 
-  it('renders stat cards with correct values', () => {
-    renderPage();
-    expect(screen.getByText('Total Assigned')).toBeInTheDocument();
-    expect(screen.getByText('3')).toBeInTheDocument();
+  it('has navigation links pointing to /verifier/queue and /verifier/history', () => {
+    renderDashboard();
 
-    expect(screen.getByText('Pending Validations')).toBeInTheDocument();
-    expect(screen.getByText('2')).toBeInTheDocument();
+    const queueLink = screen.getByRole('link', { name: /view pending queue/i });
+    expect(queueLink).toHaveAttribute('href', '/verifier/queue');
 
-    expect(screen.getByText('Completed')).toBeInTheDocument();
-    expect(screen.getByText('1')).toBeInTheDocument();
+    const historyLink = screen.getByRole('link', { name: /view history/i });
+    expect(historyLink).toHaveAttribute('href', '/verifier/history');
   });
 
-  it('renders View Pending Queue button that navigates to /verifier/queue', () => {
-    renderPage();
-    fireEvent.click(screen.getByText('View Pending Queue'));
-    expect(mockNavigate).toHaveBeenCalledWith('/verifier/queue');
+  it('highlights critical pending tasks within the threshold', () => {
+    renderDashboard();
+
+    // task-1 is due tomorrow (1 day remaining <= CRITICAL_DAYS_THRESHOLD)
+    expect(screen.getByText(/1 days left/i)).toBeInTheDocument();
+    expect(screen.getByText('Alpha Vault')).toBeInTheDocument();
+    expect(screen.getByText(/\(urgent\)/i)).toBeInTheDocument();
+
+    const reviewLink = screen.getByRole('link', { name: /review now: alpha vault/i });
+    expect(reviewLink).toHaveAttribute('href', '/verifier/queue/task-1');
   });
 
-  it('renders View History button that navigates to /verifier/history', () => {
-    renderPage();
-    fireEvent.click(screen.getByText('View History'));
-    expect(mockNavigate).toHaveBeenCalledWith('/verifier/history');
+  it('renders empty state when pending validations queue is empty', () => {
+    useVerifierStore.setState({
+      pendingValidations: [],
+      validationHistory: [...mockHistoryTasks],
+    });
+
+    renderDashboard();
+
+    expect(screen.getByText('You have no pending validations at this time.')).toBeInTheDocument();
+    const pendingCard = screen.getByText('Pending Validations').closest('div')!;
+    expect(within(pendingCard).getByRole('heading', { level: 1 })).toHaveTextContent('0');
   });
 
-  it('shows empty message when no pending validations exist', () => {
-    (useVerifierStore as any).mockReturnValue({
+  it('renders empty state when history is cleared and history count is 0', () => {
+    useVerifierStore.setState({
+      pendingValidations: [...mockPendingTasks],
+      validationHistory: [],
+    });
+
+    renderDashboard();
+
+    expect(screen.getByText('No recent decisions found.')).toBeInTheDocument();
+    const completedCard = screen.getByText('Completed').closest('div')!;
+    expect(within(completedCard).getByRole('heading', { level: 1 })).toHaveTextContent('0');
+  });
+
+  it('handles completely empty store gracefully', () => {
+    useVerifierStore.setState({
       pendingValidations: [],
       validationHistory: [],
     });
-    renderPage();
-    expect(screen.getByText(/no pending validations/i)).toBeInTheDocument();
-  });
 
-  it('renders urgent pending tasks', () => {
-    renderPage();
-    expect(screen.getByText('Alpha Vault')).toBeInTheDocument();
-    expect(screen.getByText('Beta Vault')).toBeInTheDocument();
-  });
+    renderDashboard();
 
-  it('shows days remaining for each task', () => {
-    renderPage();
-    expect(screen.getByText('10 days left')).toBeInTheDocument();
-    expect(screen.getByText('2 days left')).toBeInTheDocument();
-  });
-
-  it('applies danger color for tasks with 3 or fewer days remaining', () => {
-    renderPage();
-    const urgentText = screen.getByText('2 days left');
-    expect(urgentText.getAttribute('style')).toContain('var(--danger)');
-  });
-
-  it('applies text color for tasks with more than 3 days remaining', () => {
-    renderPage();
-    const normalText = screen.getByText('10 days left');
-    expect(normalText.getAttribute('style')).toContain('var(--text)');
-  });
-
-  it('navigates to task detail when Review Now is clicked', () => {
-    renderPage();
-    const reviewButtons = screen.getAllByText('Review Now →');
-    fireEvent.click(reviewButtons[0]);
-    expect(mockNavigate).toHaveBeenCalledWith('/verifier/queue/v-1');
-  });
-
-  it('uses design tokens for stat cards', () => {
-    renderPage();
-    const statLabels = ['Total Assigned', 'Pending Validations', 'Completed'];
-    statLabels.forEach((label) => {
-      const card = screen.getByText(label);
-      expect(card.getAttribute('style')).toContain('var(--muted)');
-    });
-  });
-
-  it('uses design tokens for action buttons', () => {
-    renderPage();
-    const queueBtn = screen.getByText('View Pending Queue');
-    expect(queueBtn.getAttribute('style')).toContain('var(--accent)');
-  });
-
-  it('does not have hardcoded color classes on the primary container', () => {
-    const { container } = renderPage();
-    const primaryContainer = container.firstChild as HTMLElement;
-    expect(primaryContainer.className).not.toContain('bg-white');
-    expect(primaryContainer.className).not.toContain('text-gray-500');
-    expect(primaryContainer.className).not.toContain('text-red-600');
-  });
-
-  describe('Recent Decisions feed', () => {
-    it('renders the recent decisions section heading', () => {
-      renderPage();
-      expect(screen.getByText('Recent Decisions')).toBeInTheDocument();
-    });
-
-    it('renders recent decisions details correctly', () => {
-      renderPage();
-      expect(screen.getByText('Gamma Vault')).toBeInTheDocument();
-      expect(screen.getByText('Milestone: Phase 3')).toBeInTheDocument();
-      expect(screen.getByText('Approved')).toBeInTheDocument();
-      expect(screen.getByText('2026-05-02')).toBeInTheDocument();
-    });
-
-    it('shows empty message when no history exists', () => {
-      (useVerifierStore as any).mockReturnValue({
-        pendingValidations: [],
-        validationHistory: [],
-      });
-      renderPage();
-      expect(screen.getByText('No recent decisions found.')).toBeInTheDocument();
-    });
-
-    it('navigates to history page when View in History is clicked', () => {
-      renderPage();
-      const viewHistoryBtn = screen.getByRole('button', { name: 'View in History →' });
-      fireEvent.click(viewHistoryBtn);
-      expect(mockNavigate).toHaveBeenCalledWith('/verifier/history');
-    });
-
-    it('renders a maximum of 5 recent decisions', () => {
-      const manyHistoryTasks = Array.from({ length: 8 }, (_, i) => ({
-        id: `h-${i}`,
-        vaultName: `Vault ${i}`,
-        owner: '0xCCCC',
-        amount: '20,000 USDC',
-        deadline: '2026-05-01',
-        daysRemaining: 0,
-        status: i % 2 === 0 ? ('approved' as const) : ('rejected' as const),
-        milestone: `Phase ${i}`,
-        decidedAt: `2026-05-0${i + 1}`,
-      }));
-
-      (useVerifierStore as any).mockReturnValue({
-        pendingValidations: [],
-        validationHistory: manyHistoryTasks,
-      });
-
-      renderPage();
-
-      // Should show the first 5 (Vault 0 to Vault 4)
-      expect(screen.getByText('Vault 0')).toBeInTheDocument();
-      expect(screen.getByText('Vault 4')).toBeInTheDocument();
-      // Should not show Vault 5 to 7
-      expect(screen.queryByText('Vault 5')).not.toBeInTheDocument();
-      expect(screen.queryByText('Vault 7')).not.toBeInTheDocument();
-    });
+    expect(screen.getByText('You have no pending validations at this time.')).toBeInTheDocument();
+    expect(screen.getByText('No recent decisions found.')).toBeInTheDocument();
   });
 });

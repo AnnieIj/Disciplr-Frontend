@@ -1,589 +1,465 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import VaultTransactions, { Transaction } from '../VaultTransactions';
-import { toCsv, downloadCsv } from '../../utils/csv';
-import { WINDOW_SIZE, WINDOW_THRESHOLD } from '../../utils/windowRange';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
+import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import VaultTransactions from '../VaultTransactions';
+import * as vaultService from '../../services/vaultService';
+import * as csvUtils from '../../utils/csv';
+import { DEFAULT_VALIDATION_HISTORY_PAGE_SIZE } from '../../utils/pageSizePref';
+import type { Vault, VaultTransaction } from '../../types/vault';
 
-vi.mock('../../utils/csv', () => ({
-  toCsv: vi.fn((_data, _type) => 'mocked,csv,content'),
-  downloadCsv: vi.fn(),
+vi.mock('../../utils/csv', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../utils/csv')>();
+  return {
+    ...actual,
+    downloadCsv: vi.fn(),
+  };
+});
+
+vi.mock('../../context/WalletContext', () => ({
+  useWallet: () => ({
+    network: 'TESTNET',
+    address: null,
+    isConnecting: false,
+    connectDemo: vi.fn(),
+  }),
 }));
 
-const TX_TYPES = ['create', 'validate', 'release', 'redirect'] as const;
+const mockVault: Vault = {
+  id: '1',
+  name: 'Alpha Vault',
+  status: 'active',
+  amount: 12500,
+  currency: 'USDC',
+  createdAt: '2026-01-01T00:00:00.000Z',
+  deadline: '2026-12-31T00:00:00.000Z',
+  creatorAddress: 'GBVZ3KQKM4XNQPBEZMXPOLKQKM4XNQPBEZMXPOLKQK7L',
+  verifierAddress: 'GVERIF3KQKM4XNQPBEZMXPOLKQKM4XNQPBEZMXPOLKQK',
+  successAddress: 'GSUCC3KQKM4XNQPBEZMXPOLKQKM4XNQPBEZMXPOLKQK',
+  failureAddress: 'GFAIL3KQKM4XNQPBEZMXPOLKQKM4XNQPBEZMXPOLKQK',
+  contractAddress: 'GCONT3KQKM4XNQPBEZMXPOLKQKM4XNQPBEZMXPOLKQK',
+  milestones: [],
+  transactions: [],
+};
 
-function buildTransaction(index: number, status: 'confirmed' | 'pending' | 'failed' = 'confirmed') {
-  const hashPrefix = status === 'confirmed' ? 'aa' : status === 'pending' ? 'cc' : 'dd';
-  return {
-    id: `win-tx-${index}`,
-    type: TX_TYPES[index % TX_TYPES.length],
-    vault: `Vault ${index % 3}`,
-    amount: 1000 + index,
-    fee: 0.0001,
-    block: 48_000_000 + index,
-    hash: `${hashPrefix}${String(index).padStart(62, '0')}`,
-    status,
-    from: 'GFROM123...ADDR',
-    to: 'GTO12345...ADDR',
-    timestamp: new Date(FIXED_NOW - index * 60_000),
-    memo: '',
-  };
+const mockTransactions: VaultTransaction[] = [
+  {
+    id: 'tx-1',
+    type: 'create',
+    hash: '0x11111111111111111111111111111111',
+    timestamp: '2026-01-01T10:00:00.000Z',
+    amount: 12500,
+  },
+  {
+    id: 'tx-2',
+    type: 'validate',
+    hash: '0x22222222222222222222222222222222',
+    timestamp: '2026-02-01T10:00:00.000Z',
+    amount: 5000,
+  },
+  {
+    id: 'tx-3',
+    type: 'release',
+    hash: '0x33333333333333333333333333333333',
+    timestamp: '2026-03-01T10:00:00.000Z',
+    amount: 5000,
+  },
+];
+
+function renderVaultTransactions(vaultId = '1', path?: string) {
+  return render(
+    <MemoryRouter initialEntries={[path ?? `/vaults/${vaultId}/transactions`]}>
+      <Routes>
+        <Route path="/vaults/:id/transactions" element={<VaultTransactions />} />
+      </Routes>
+    </MemoryRouter>
+  );
 }
 
-function buildConfirmedList(count: number) {
-  return Array.from({ length: count }, (_, index) => buildTransaction(index, 'confirmed'));
+/** Build a deterministic list of transactions, newest (tx-N) to oldest (tx-1). */
+function makeTransactions(count: number): VaultTransaction[] {
+  return Array.from({ length: count }, (_, index) => ({
+    id: `tx-${index + 1}`,
+    type: 'create' as const,
+    hash: `0x${String(index + 1).padStart(32, '0')}`,
+    timestamp: new Date(Date.UTC(2026, 0, index + 1, 10, 0, 0)).toISOString(),
+    amount: 100 * (index + 1),
+  }));
 }
 
-function renderPage() {
-  return render(<VaultTransactions />);
-}
-
-// ── Clock setup ──────────────────────────────────────────────────────────────
-// MOCK_TRANSACTIONS timestamps are computed as (Date.now() - offset) at module
-// init time (when VaultTransactions.tsx is first imported). Capturing Date.now()
-// here — right after the import resolves — and then freezing to that value means
-// fmtTime() at render time sees the same reference point, so "2h ago", "45m ago"
-// etc. are deterministic across every run without relying on the wall clock.
-const FIXED_NOW = Date.now();
-vi.useFakeTimers();
-vi.setSystemTime(FIXED_NOW);
-
-describe('VaultTransactions', () => {
+describe('VaultTransactions Page', () => {
   beforeEach(() => {
-    // jsdom may not provide navigator.clipboard; stub it so the copy handler
-    // doesn't throw when hash/address copy buttons are rendered.
-    Object.assign(navigator, {
-      clipboard: { writeText: vi.fn().mockResolvedValue(undefined) },
-    });
+    vi.clearAllMocks();
   });
 
-  afterEach(() => {
-    vi.restoreAllMocks();
+  it('renders invalid-id view without calling API when route id is hostile or invalid', async () => {
+    const getVaultSpy = vi.spyOn(vaultService, 'getVault');
+    const getTransactionsSpy = vi.spyOn(vaultService, 'getTransactions');
+
+    renderVaultTransactions('__proto__');
+
+    expect(screen.getByText(/Invalid vault identifier/i)).toBeInTheDocument();
+    expect(screen.getByText(/The vault ID "__proto__" is not a valid identifier/i)).toBeInTheDocument();
+
+    expect(getVaultSpy).not.toHaveBeenCalled();
+    expect(getTransactionsSpy).not.toHaveBeenCalled();
   });
 
-  describe('core rendering', () => {
-    it('renders the page heading', () => {
-      renderPage();
-      expect(screen.getByRole('heading', { name: /Transaction History/i })).toBeInTheDocument();
-    });
+  it('renders not-found view when vault does not exist', async () => {
+    vi.spyOn(vaultService, 'getVault').mockResolvedValue(undefined);
+    vi.spyOn(vaultService, 'getTransactions').mockResolvedValue([]);
 
-    it('renders the export button', () => {
-      renderPage();
-      expect(screen.getByRole('button', { name: /Export CSV/i })).toBeInTheDocument();
-    });
+    renderVaultTransactions('99999');
 
-    it('renders all three status sections from mock data', () => {
-      renderPage();
-      // Mock data has pending, failed, and confirmed transactions
-      expect(screen.getAllByText('Pending').length).toBeGreaterThan(0);
-      expect(screen.getAllByText('Failed').length).toBeGreaterThan(0);
-      expect(screen.getAllByText('Confirmed').length).toBeGreaterThan(0);
+    await waitFor(() => {
+      expect(screen.getByText(/Vault not found/i)).toBeInTheDocument();
     });
+    expect(screen.getByText(/No vault with ID "99999" exists/i)).toBeInTheDocument();
   });
 
-  describe('accessible table semantics', () => {
-    it('each non-empty status section is announced as a table', () => {
-      renderPage();
-      const tables = screen.getAllByRole('table');
-      // Mock data has Pending (2 tx), Failed (1 tx), Confirmed (7 tx)
-      expect(tables.length).toBeGreaterThanOrEqual(3);
+  it('renders empty transactions state when vault has no transactions', async () => {
+    vi.spyOn(vaultService, 'getVault').mockResolvedValue(mockVault);
+    vi.spyOn(vaultService, 'getTransactions').mockResolvedValue([]);
+
+    renderVaultTransactions('1');
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Alpha Vault Transactions');
     });
 
-    it('every table has an accessible name', () => {
-      renderPage();
-      const tables = screen.getAllByRole('table');
-      tables.forEach(table => {
-        expect(table).toHaveAccessibleName();
-      });
-    });
+    expect(screen.getByText(/No transactions found for this vault/i)).toBeInTheDocument();
+    expect(screen.queryByLabelText('Transaction totals')).not.toBeInTheDocument();
+    expect(document.title).toBe('Alpha Vault · Disciplr');
 
-    it('each table section has a descriptive label including its status', () => {
-      renderPage();
-      expect(screen.getByRole('table', { name: /Pending transactions/i })).toBeInTheDocument();
-      expect(screen.getByRole('table', { name: /Failed transactions/i })).toBeInTheDocument();
-      expect(screen.getByRole('table', { name: /Confirmed transactions/i })).toBeInTheDocument();
-    });
-
-    it('column headers are present in each table', () => {
-      renderPage();
-      const headers = screen.getAllByRole('columnheader');
-      // 3 sections × 4 headers each
-      expect(headers.length).toBeGreaterThanOrEqual(12);
-    });
-
-    it('transaction data rows are announced as table rows', () => {
-      renderPage();
-      const rows = screen.getAllByRole('row');
-      // At minimum: 3 hidden header rows + 10 data rows
-      expect(rows.length).toBeGreaterThanOrEqual(13);
-    });
-
-    it('status is conveyed via visible text, not color only', () => {
-      renderPage();
-      // Each tx row's status span includes a text label
-      expect(screen.getAllByText('Confirmed').length).toBeGreaterThan(0);
-      expect(screen.getAllByText('Pending').length).toBeGreaterThan(0);
-      expect(screen.getAllByText('Failed').length).toBeGreaterThan(0);
-    });
-
-    it('decorative status dots are hidden from screen readers', () => {
-      const { container } = renderPage();
-      const dots = container.querySelectorAll('.vt-status-dot');
-      expect(dots.length).toBeGreaterThan(0);
-      dots.forEach(dot => {
-        expect(dot).toHaveAttribute('aria-hidden', 'true');
-      });
-    });
-
-    it('decorative section accent dots are hidden from screen readers', () => {
-      const { container } = renderPage();
-      const dots = container.querySelectorAll('.vt-section-dot');
-      expect(dots.length).toBeGreaterThan(0);
-      dots.forEach(dot => {
-        expect(dot).toHaveAttribute('aria-hidden', 'true');
-      });
-    });
+    // Back link is present
+    const backLink = screen.getByRole('link', { name: /Back to Vault/i });
+    expect(backLink).toBeInTheDocument();
+    expect(backLink).toHaveAttribute('href', '/vaults/1');
   });
 
-  // ── TxType label + color (TYPE_META) ──────────────────────────────────────
-  describe('TxType metadata', () => {
-    it.each([
-      ['Create',   '#6ee7b7'],
-      ['Validate', '#93c5fd'],
-      ['Release',  '#fcd34d'],
-      ['Redirect', '#f9a8d4'],
-    ])('renders type label "%s" with color %s', (label, color) => {
-      const { container } = render(<VaultTransactions />);
-      const typeSpans = Array.from(container.querySelectorAll('.vt-tx-type'));
-      const match = typeSpans.find(el => el.textContent?.trim() === label);
-      expect(match, `expected a .vt-tx-type span with text "${label}"`).toBeDefined();
-      expect(match).toHaveStyle({ color });
-    });
+  it('renders formatted totals for one transaction', async () => {
+    vi.spyOn(vaultService, 'getVault').mockResolvedValue(mockVault);
+    vi.spyOn(vaultService, 'getTransactions').mockResolvedValue([
+      {
+        id: 'tx-single',
+        type: 'create',
+        hash: '0x11111111111111111111111111111111',
+        timestamp: '2026-01-01T10:00:00.000Z',
+        amount: 4.25,
+        fee: 0.05,
+      },
+    ]);
+
+    renderVaultTransactions('1');
+
+    expect(await screen.findByText('1 transaction')).toBeInTheDocument();
+    const summary = screen.getByLabelText('Transaction totals');
+    expect(within(summary).getByText('4.25 USDC')).toBeInTheDocument();
+    expect(within(summary).getByText('0.05 USDC')).toBeInTheDocument();
   });
 
-  // ── TxStatus label + color (STATUS_META) ─────────────────────────────────
-  describe('TxStatus metadata', () => {
-    it.each([
-      ['Confirmed', '#6ee7b7'],
-      ['Pending',   '#fcd34d'],
-      ['Failed',    '#fca5a5'],
-    ])('renders status label "%s" with color %s', (label, color) => {
-      const { container } = render(<VaultTransactions />);
-      // .vt-tx-status spans are the badge elements; section heading spans use
-      // .vt-section-title and carry no inline color style, so this query is precise.
-      const statusSpans = Array.from(container.querySelectorAll('.vt-tx-status'));
-      const match = statusSpans.find(el => el.textContent?.includes(label));
-      expect(match, `expected a .vt-tx-status badge with text "${label}"`).toBeDefined();
-      expect(match).toHaveStyle({ color });
-    });
+  it('renders formatted totals for transactions and keeps them unchanged when sorting', async () => {
+    const transactions: VaultTransaction[] = [
+      {
+        id: 'tx-amount-1',
+        type: 'create',
+        hash: '0x11111111111111111111111111111111',
+        timestamp: '2026-01-01T10:00:00.000Z',
+        amount: 10,
+        fee: 0.1,
+      },
+      {
+        id: 'tx-amount-2',
+        type: 'release',
+        hash: '0x22222222222222222222222222222222',
+        timestamp: '2026-02-01T10:00:00.000Z',
+        amount: 5.5,
+        fee: 0.2,
+      },
+    ];
+    vi.spyOn(vaultService, 'getVault').mockResolvedValue(mockVault);
+    vi.spyOn(vaultService, 'getTransactions').mockResolvedValue(transactions);
+
+    renderVaultTransactions('1');
+
+    expect(await screen.findByText('2 transactions')).toBeInTheDocument();
+    expect(screen.getByText('15.50 USDC')).toBeInTheDocument();
+    expect(screen.getByText('0.30 USDC')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Toggle sort order/i }));
+
+    expect(screen.getByText('2 transactions')).toBeInTheDocument();
+    expect(screen.getByText('15.50 USDC')).toBeInTheDocument();
+    expect(screen.getByText('0.30 USDC')).toBeInTheDocument();
   });
 
-  // ── Hash truncation (truncHash) ───────────────────────────────────────────
-  describe('hash truncation', () => {
-    it('shows first-8 + "..." + last-6 for a known 64-char hash', () => {
-      render(<VaultTransactions />);
-      // tx1 hash: a3f9d1c8e2b74056af3d9c1b2e8f0a4d7c5e9b3f1a2d4c6e8b0f2a4c6d8e0f2a  (64 chars)
-      // truncHash(hash, 8, 6) → slice(0,8) + '...' + slice(-6)
-      //   = 'a3f9d1c8' + '...' + '8e0f2a'  →  'a3f9d1c8...8e0f2a'
-      const hashButtons = screen.getAllByTitle('Copy hash');
-      const tx1Btn = hashButtons.find(btn => btn.textContent?.includes('a3f9d1c8...8e0f2a'));
-      expect(tx1Btn, 'expected a hash button displaying "a3f9d1c8...8e0f2a"').toBeDefined();
+  it('renders "Unknown Transaction" label for a transaction with type "unknown"', async () => {
+    const unknownTx: VaultTransaction = {
+      id: 'tx-unknown',
+      type: 'unknown',
+      hash: '0xdeadbeefdeadbeefdeadbeef',
+      timestamp: '2026-04-01T10:00:00.000Z',
+      amount: 0,
+    };
+    vi.spyOn(vaultService, 'getVault').mockResolvedValue(mockVault);
+    vi.spyOn(vaultService, 'getTransactions').mockResolvedValue([unknownTx]);
+
+    renderVaultTransactions('1');
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Alpha Vault Transactions');
     });
 
-    it('every visible hash button follows the 8-char head + "..." + 6-char tail pattern', () => {
-      render(<VaultTransactions />);
-      const hashButtons = screen.getAllByTitle('Copy hash');
-      expect(hashButtons.length).toBeGreaterThan(0);
-      hashButtons.forEach(btn => {
-        // Match any 8 chars, literal '...', then any 6 chars
-        expect(btn.textContent).toMatch(/.{8}\.\.\..{6}/);
-      });
-    });
+    expect(screen.getByText('Unknown Transaction')).toBeInTheDocument();
+    expect(screen.queryByTestId('vault-tx-tx-unknown')).toBeInTheDocument();
   });
 
-  describe('sort controls', () => {
-    it('sort button defaults to newest-first', () => {
-      renderPage();
-      expect(screen.getByRole('button', { name: /Newest/i })).toBeInTheDocument();
+  it('renders transaction list sorted newest first by default and allows toggling sort order', async () => {
+    vi.spyOn(vaultService, 'getVault').mockResolvedValue(mockVault);
+    vi.spyOn(vaultService, 'getTransactions').mockResolvedValue(mockTransactions);
+
+    renderVaultTransactions('1');
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Alpha Vault Transactions');
     });
 
-    it('clicking sort toggles to oldest-first', () => {
-      renderPage();
-      fireEvent.click(screen.getByRole('button', { name: /Newest/i }));
-      expect(screen.getByRole('button', { name: /Oldest/i })).toBeInTheDocument();
-    });
+    // Check document.title
+    expect(document.title).toBe('Alpha Vault · Disciplr');
 
-    it('clicking sort twice returns to newest-first', () => {
-      renderPage();
-      fireEvent.click(screen.getByRole('button', { name: /Newest/i }));
-      fireEvent.click(screen.getByRole('button', { name: /Oldest/i }));
-      expect(screen.getByRole('button', { name: /Newest/i })).toBeInTheDocument();
-    });
-  });
+    // By default, newest first: tx-3 (March), tx-2 (February), tx-1 (January)
+    const txElements = screen.getAllByTestId(/^vault-tx-/);
+    expect(txElements).toHaveLength(3);
+    expect(txElements[0]).toHaveAttribute('data-testid', 'vault-tx-tx-3');
+    expect(txElements[1]).toHaveAttribute('data-testid', 'vault-tx-tx-2');
+    expect(txElements[2]).toHaveAttribute('data-testid', 'vault-tx-tx-1');
 
-  describe('filters', () => {
-    it('clear button appears when a filter is applied', () => {
-      renderPage();
-      expect(screen.queryByRole('button', { name: /Clear/i })).not.toBeInTheDocument();
-      const selects = screen.getAllByRole('combobox');
-      fireEvent.change(selects[0], { target: { value: 'create' } });
-      expect(screen.getByRole('button', { name: /Clear/i })).toBeInTheDocument();
-    });
+    // Toggle sort order
+    const sortButton = screen.getByRole('button', { name: /Toggle sort order/i });
+    expect(sortButton).toHaveTextContent(/Sort: Newest first/i);
 
-    it('clearing filters removes the clear button', () => {
-      renderPage();
-      const selects = screen.getAllByRole('combobox');
-      fireEvent.change(selects[0], { target: { value: 'create' } });
-      fireEvent.click(screen.getByRole('button', { name: /Clear/i }));
-      expect(screen.queryByRole('button', { name: /Clear/i })).not.toBeInTheDocument();
-    });
-  });
+    fireEvent.click(sortButton);
 
-  // ── Relative timestamps (fmtTime) ─────────────────────────────────────────
-  describe('relative timestamp display', () => {
-    it('renders "Xm ago" labels for transactions within the last hour', () => {
-      render(<VaultTransactions />);
-      // MOCK_TRANSACTIONS offsets include 2m, 5m, 10m, 20m, 45m
-      const minuteLabels = screen.getAllByText(/^\d+m ago$/);
-      expect(minuteLabels.length).toBeGreaterThan(0);
-    });
+    // Now oldest first: tx-1, tx-2, tx-3
+    expect(sortButton).toHaveTextContent(/Sort: Oldest first/i);
+    const sortedTxElements = screen.getAllByTestId(/^vault-tx-/);
+    expect(sortedTxElements[0]).toHaveAttribute('data-testid', 'vault-tx-tx-1');
+    expect(sortedTxElements[1]).toHaveAttribute('data-testid', 'vault-tx-tx-2');
+    expect(sortedTxElements[2]).toHaveAttribute('data-testid', 'vault-tx-tx-3');
 
-    it('renders "Xh ago" labels for transactions older than 60 minutes', () => {
-      render(<VaultTransactions />);
-      // MOCK_TRANSACTIONS offsets include 1.5h (→1h), 2h, 3.5h (→3h), 5h, 8h
-      const hourLabels = screen.getAllByText(/^\d+h ago$/);
-      expect(hourLabels.length).toBeGreaterThan(0);
-    });
-
-    it('never exposes raw ISO-8601 strings in transaction rows', () => {
-      render(<VaultTransactions />);
-      // ISO strings should only appear in the raw-data section of the modal (closed by default)
-      expect(screen.queryByText(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/)).not.toBeInTheDocument();
-    });
-  });
-
-  // ── From / To address display (modal) ─────────────────────────────────────
-  describe('transaction detail modal', () => {
-    it('shows the from and to addresses when a row is clicked', () => {
-      const { container } = render(<VaultTransactions />);
-      // Rows render: Pending section first (tx8, tx4), then Failed (tx6), then Confirmed.
-      // rows[0] is tx8 (redirect, Alpha Vault): from "GCVAULT...M3P", to "GBVZ3...QK7L"
-      const rows = container.querySelectorAll('.vt-tx-row');
-      expect(rows.length).toBeGreaterThan(0);
-      fireEvent.click(rows[0]);
-
-      expect(screen.getByText('GCVAULT...M3P')).toBeInTheDocument();
-      expect(screen.getByText('GBVZ3...QK7L')).toBeInTheDocument();
-    });
-
-    it('closes the modal when the backdrop is clicked', () => {
-      const { container } = render(<VaultTransactions />);
-      const rows = container.querySelectorAll('.vt-tx-row');
-      fireEvent.click(rows[0]);
-      expect(container.querySelector('.vt-modal')).toBeInTheDocument();
-
-      fireEvent.click(container.querySelector('.vt-modal-backdrop')!);
-      expect(container.querySelector('.vt-modal')).not.toBeInTheDocument();
-    });
-
-    it('displays the full hash in the modal, not the truncated form', () => {
-      const { container } = render(<VaultTransactions />);
-      const rows = container.querySelectorAll('.vt-tx-row');
-      fireEvent.click(rows[0]);
-      // tx8 full hash
-      const fullHash = 'b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3';
-      expect(screen.getByText(fullHash)).toBeInTheDocument();
-    });
-  });
-
-  // ── Filter behaviour (no network dependency) ──────────────────────────────
-  describe('filter controls', () => {
-    it('shows only confirmed transactions when the Confirmed status filter is applied', () => {
-      const { container } = render(<VaultTransactions />);
-      const selects = container.querySelectorAll('.vt-select');
-      // Third select is the status filter
-      fireEvent.change(selects[2], { target: { value: 'confirmed' } });
-
-      // Pending and Failed sections should disappear
-      expect(screen.queryByRole('table', { name: /Pending transactions/i })).not.toBeInTheDocument();
-      expect(screen.queryByRole('table', { name: /Failed transactions/i })).not.toBeInTheDocument();
-      expect(screen.getByRole('table', { name: /Confirmed transactions/i })).toBeInTheDocument();
-      expect(screen.queryByText('Pending')).not.toBeInTheDocument();
-      expect(screen.queryByText('Failed')).not.toBeInTheDocument();
-      expect(screen.getAllByText('Confirmed').length).toBeGreaterThan(0);
-    });
-
-    it('hash search filters the list to matching transactions only', () => {
-      render(<VaultTransactions />);
-      const searchInput = screen.getByPlaceholderText(/search by transaction hash/i);
-      // tx1 hash starts with 'a3f9d1c8'; no other hash shares this prefix
-      fireEvent.change(searchInput, { target: { value: 'a3f9d1c8' } });
-
-      const hashButtons = screen.getAllByTitle('Copy hash');
-      expect(hashButtons).toHaveLength(1);
-      expect(hashButtons[0].textContent).toMatch(/^a3f9d1c8/);
-    });
+    // Toggle back to newest first
+    fireEvent.click(sortButton);
+    const reSortedTxElements = screen.getAllByTestId(/^vault-tx-/);
+    expect(reSortedTxElements[0]).toHaveAttribute('data-testid', 'vault-tx-tx-3');
   });
 });
 
-describe('VaultTransactions with small list', () => {
-  it('renders header and stats', () => {
-    render(<VaultTransactions />);
-    expect(screen.getByText('Transaction History')).toBeInTheDocument();
-    expect(screen.getByText('Total Transactions')).toBeInTheDocument();
-  });
-
-  it('renders all 10 mock transaction rows', () => {
-    render(<VaultTransactions />);
-    const rows = document.querySelectorAll('.vt-tx-row');
-    expect(rows.length).toBe(10);
-  });
-
-  it('does not show window banner for small list (below threshold)', () => {
-    render(<VaultTransactions />);
-    expect(document.querySelector('.vt-window-banner')).toBeNull();
-  });
-
-  it('filters by transaction type', () => {
-    render(<VaultTransactions />);
-    const selects = document.querySelectorAll('.vt-select');
-    fireEvent.change(selects[0], { target: { value: 'create' } });
-    expect(document.querySelectorAll('.vt-tx-row').length).toBe(3);
-  });
-
-  it('filters by vault', () => {
-    render(<VaultTransactions />);
-    const selects = document.querySelectorAll('.vt-select');
-    fireEvent.change(selects[1], { target: { value: 'Alpha Vault' } });
-    expect(document.querySelectorAll('.vt-tx-row').length).toBe(4);
-  });
-
-  it('toggles sort direction', () => {
-    render(<VaultTransactions />);
-    const sortBtn = document.querySelector('.vt-sort-btn')!;
-    expect(screen.getByText(/Newest/)).toBeInTheDocument();
-    fireEvent.click(sortBtn);
-    expect(screen.getByText(/Oldest/)).toBeInTheDocument();
-    fireEvent.click(sortBtn);
-    expect(screen.getByText(/Newest/)).toBeInTheDocument();
-  });
-
-  it('opens detail modal on row click', () => {
-    render(<VaultTransactions />);
-    const rows = document.querySelectorAll('.vt-tx-row');
-    fireEvent.click(rows[0]);
-    expect(document.querySelector('.vt-modal')).toBeInTheDocument();
-  });
-
-  it('closes modal on backdrop click', () => {
-    render(<VaultTransactions />);
-    const rows = document.querySelectorAll('.vt-tx-row');
-    fireEvent.click(rows[0]);
-    expect(document.querySelector('.vt-modal')).toBeInTheDocument();
-    fireEvent.click(document.querySelector('.vt-modal-backdrop')!);
-    expect(document.querySelector('.vt-modal')).toBeNull();
-  });
-
-  it('shows filters and clear button resets them', () => {
-    render(<VaultTransactions />);
-    const selects = document.querySelectorAll('.vt-select');
-    fireEvent.change(selects[0], { target: { value: 'create' } });
-    expect(screen.getByText('Clear')).toBeInTheDocument();
-    fireEvent.click(screen.getByText('Clear'));
-    expect(document.querySelectorAll('.vt-tx-row').length).toBe(10);
-  });
-
-  it('searches by hash', () => {
-    render(<VaultTransactions />);
-    const searchInput = document.querySelector('.vt-search') as HTMLInputElement;
-    fireEvent.change(searchInput, { target: { value: 'a3f9' } });
-    expect(document.querySelectorAll('.vt-tx-row').length).toBe(1);
-  });
-
-  it('filters by status via select', () => {
-    render(<VaultTransactions />);
-    const selects = document.querySelectorAll('.vt-select');
-    fireEvent.change(selects[2], { target: { value: 'pending' } });
-    expect(document.querySelectorAll('.vt-tx-row').length).toBe(2);
-  });
-
-  it('filters by amount range', () => {
-    render(<VaultTransactions />);
-    const amountInputs = document.querySelectorAll('.vt-amount-input');
-    fireEvent.change(amountInputs[0], { target: { value: '10000' } });
-    const rows = document.querySelectorAll('.vt-tx-row');
-    expect(rows.length).toBeGreaterThan(0);
-    expect(rows.length).toBeLessThan(10);
-  });
-});
-
-describe('VaultTransactions windowing threshold rendering', () => {
+describe('VaultTransactions pagination', () => {
   beforeEach(() => {
-    Object.assign(navigator, {
-      clipboard: { writeText: vi.fn().mockResolvedValue(undefined) },
+    vi.clearAllMocks();
+    // Force the default page size so page maths are deterministic.
+    window.localStorage.clear();
+  });
+
+  async function renderWithTransactions(count: number, path?: string) {
+    vi.spyOn(vaultService, 'getVault').mockResolvedValue(mockVault);
+    vi.spyOn(vaultService, 'getTransactions').mockResolvedValue(makeTransactions(count));
+
+    renderVaultTransactions('1', path);
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
+        'Alpha Vault Transactions'
+      );
     });
+  }
+
+  it('renders only the first page of rows and announces the page indicator', async () => {
+    await renderWithTransactions(25);
+
+    const rows = screen.getAllByTestId(/^vault-tx-/);
+    expect(rows).toHaveLength(DEFAULT_VALIDATION_HISTORY_PAGE_SIZE);
+    // Newest-first: tx-25 down to tx-16 on page 1.
+    expect(rows[0]).toHaveAttribute('data-testid', 'vault-tx-tx-25');
+    expect(rows[rows.length - 1]).toHaveAttribute('data-testid', 'vault-tx-tx-16');
+
+    const indicator = screen.getByText('Page 1 of 3');
+    expect(indicator).toBeInTheDocument();
+    expect(indicator).toHaveAttribute('aria-live', 'polite');
+
+    expect(screen.getByLabelText('Vault transaction pagination')).toBeInTheDocument();
   });
 
-  afterEach(() => {
-    vi.restoreAllMocks();
+  it('shows the remaining rows on the last page', async () => {
+    await renderWithTransactions(25);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Go to page 3' }));
+
+    expect(screen.getByText('Page 3 of 3')).toBeInTheDocument();
+    const rows = screen.getAllByTestId(/^vault-tx-/);
+    expect(rows).toHaveLength(5);
+    expect(rows[0]).toHaveAttribute('data-testid', 'vault-tx-tx-5');
+    expect(rows[4]).toHaveAttribute('data-testid', 'vault-tx-tx-1');
   });
 
-  it('renders all rows when the confirmed list is below WINDOW_THRESHOLD', () => {
-    const transactions = buildConfirmedList(WINDOW_THRESHOLD - 1);
+  it('clamps an out-of-range page param to the last page', async () => {
+    await renderWithTransactions(25, '/vaults/1/transactions?page=9');
 
-    render(<VaultTransactions transactions={transactions} />);
-
-    expect(document.querySelectorAll('.vt-tx-row')).toHaveLength(WINDOW_THRESHOLD - 1);
-    expect(document.querySelector('.vt-window-banner')).toBeNull();
+    expect(screen.getByText('Page 3 of 3')).toBeInTheDocument();
+    expect(screen.getAllByTestId(/^vault-tx-/)).toHaveLength(5);
   });
 
-  it('renders all rows at exactly WINDOW_THRESHOLD without windowing', () => {
-    const transactions = buildConfirmedList(WINDOW_THRESHOLD);
+  it('hides pagination when the list fits on a single page', async () => {
+    vi.spyOn(vaultService, 'getVault').mockResolvedValue(mockVault);
+    vi.spyOn(vaultService, 'getTransactions').mockResolvedValue(mockTransactions);
 
-    render(<VaultTransactions transactions={transactions} />);
+    renderVaultTransactions('1');
 
-    expect(document.querySelectorAll('.vt-tx-row')).toHaveLength(WINDOW_THRESHOLD);
-    expect(document.querySelector('.vt-window-banner')).toBeNull();
-  });
-
-  it('renders at most WINDOW_SIZE rows when the confirmed list exceeds the threshold', () => {
-    const transactions = buildConfirmedList(WINDOW_THRESHOLD + 5);
-
-    render(<VaultTransactions transactions={transactions} />);
-
-    expect(document.querySelectorAll('.vt-tx-row')).toHaveLength(WINDOW_SIZE);
-    expect(screen.getByText(`Showing 1–${WINDOW_SIZE} of ${WINDOW_THRESHOLD + 5}`)).toBeInTheDocument();
-  });
-
-  it('keeps section headers and row metadata for windowed rows', () => {
-    const transactions = buildConfirmedList(WINDOW_THRESHOLD + 10);
-
-    render(<VaultTransactions transactions={transactions} />);
-
-    expect(screen.getByRole('table', { name: /Confirmed transactions/i })).toBeInTheDocument();
-    expect(screen.getByRole('columnheader', { name: /Transaction Type/i })).toBeInTheDocument();
-    expect(screen.getByRole('columnheader', { name: /Status/i })).toBeInTheDocument();
-
-    const statusBadges = document.querySelectorAll('.vt-tx-status');
-    expect(statusBadges).toHaveLength(WINDOW_SIZE);
-    statusBadges.forEach((badge) => {
-      expect(badge.textContent).toContain('Confirmed');
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
+        'Alpha Vault Transactions'
+      );
     });
 
-    const typeLabels = Array.from(document.querySelectorAll('.vt-tx-type')).map((el) => el.textContent?.trim());
-    expect(typeLabels).toHaveLength(WINDOW_SIZE);
-    typeLabels.forEach((label) => {
-      expect(['Create', 'Validate', 'Release', 'Redirect']).toContain(label);
-    });
+    expect(screen.getAllByTestId(/^vault-tx-/)).toHaveLength(3);
+    expect(screen.queryByLabelText('Vault transaction pagination')).not.toBeInTheDocument();
   });
 
-  it('renders the empty confirmed state when no transactions are provided', () => {
-    render(<VaultTransactions transactions={[]} />);
+  it('returns to the first page when the sort order is toggled', async () => {
+    await renderWithTransactions(25, '/vaults/1/transactions?page=3');
 
-    expect(document.querySelectorAll('.vt-tx-row')).toHaveLength(0);
-    expect(document.querySelector('.vt-window-banner')).toBeNull();
-    expect(screen.getByText('No transactions yet')).toBeInTheDocument();
-  });
+    expect(screen.getByText('Page 3 of 3')).toBeInTheDocument();
 
-  it('updates visible rows when the transactions prop changes', () => {
-    const firstBatch = buildConfirmedList(WINDOW_THRESHOLD + 5);
-    const secondBatch = buildConfirmedList(WINDOW_THRESHOLD + 5).map((tx, index) => ({
-      ...tx,
-      id: `updated-${index}`,
-      hash: `bb${String(index).padStart(62, '0')}`,
-    }));
+    fireEvent.click(screen.getByRole('button', { name: /Toggle sort order/i }));
 
-    const { rerender } = render(<VaultTransactions transactions={firstBatch} />);
-
-    expect(document.querySelectorAll('.vt-tx-row')).toHaveLength(WINDOW_SIZE);
-    expect(screen.getAllByTitle('Copy hash')[0].textContent).toContain('aa000000');
-
-    rerender(<VaultTransactions transactions={secondBatch} />);
-
-    expect(document.querySelectorAll('.vt-tx-row')).toHaveLength(WINDOW_SIZE);
-    const hashButtons = screen.getAllByTitle('Copy hash');
-    expect(hashButtons[0].textContent).toContain('bb000000');
-    expect(hashButtons.some((btn) => btn.textContent?.includes('aa000000'))).toBe(false);
-  });
-
-  it('advances the visible window when Next is clicked', () => {
-    const transactions = buildConfirmedList(WINDOW_THRESHOLD + 15);
-
-    render(<VaultTransactions transactions={transactions} />);
-
-    expect(screen.getByText(`Showing 1–${WINDOW_SIZE} of ${WINDOW_THRESHOLD + 15}`)).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: /Next/i }));
-
-    expect(screen.getByText(`Showing 11–${WINDOW_SIZE + 10} of ${WINDOW_THRESHOLD + 15}`)).toBeInTheDocument();
-    expect(document.querySelectorAll('.vt-tx-row')).toHaveLength(WINDOW_SIZE);
+    expect(screen.getByText(/Sort: Oldest first/i)).toBeInTheDocument();
+    expect(screen.getByText('Page 1 of 3')).toBeInTheDocument();
+    const rows = screen.getAllByTestId(/^vault-tx-/);
+    expect(rows).toHaveLength(DEFAULT_VALIDATION_HISTORY_PAGE_SIZE);
+    // Oldest-first after the toggle: tx-1 is now the first row.
+    expect(rows[0]).toHaveAttribute('data-testid', 'vault-tx-tx-1');
   });
 });
 
-describe('VaultTransactions large fixture integration', () => {
-  it('TxRow is memoized and skips re-render for unchanged props', () => {
-    render(<VaultTransactions />);
-    const rows = document.querySelectorAll('.vt-tx-row');
-    expect(rows.length).toBe(10);
-  });
-});
-
-describe('CSV Export', () => {
-  it('calls toCsv and downloadCsv with the filtered subset when Export CSV is clicked', () => {
-    vi.mocked(toCsv).mockClear();
-    vi.mocked(downloadCsv).mockClear();
-
-    renderPage();
-    const exportBtn = screen.getByRole('button', { name: /Export CSV/i });
-    expect(exportBtn).not.toBeDisabled();
-
-    // Click the export button
-    fireEvent.click(exportBtn);
-
-    // It should have called toCsv with the mock transactions array (length 10) and 'transactions'
-    expect(toCsv).toHaveBeenCalledTimes(1);
-    const callArgs = vi.mocked(toCsv).mock.calls[0];
-    expect(callArgs[0]).toHaveLength(10);
-    expect(callArgs[1]).toBe('transactions');
-
-    expect(downloadCsv).toHaveBeenCalledTimes(1);
-    expect(downloadCsv).toHaveBeenCalledWith('mocked,csv,content', 'vault-transactions.csv');
+describe('VaultTransactions CSV export', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    window.localStorage.clear();
   });
 
-  it('reflects active filters when exporting', () => {
-    vi.mocked(toCsv).mockClear();
-    vi.mocked(downloadCsv).mockClear();
+  async function renderWithTransactions(
+    transactions: VaultTransaction[],
+    vault: Vault = mockVault,
+    path?: string
+  ) {
+    vi.spyOn(vaultService, 'getVault').mockResolvedValue(vault);
+    vi.spyOn(vaultService, 'getTransactions').mockResolvedValue(transactions);
 
-    renderPage();
-    
-    // Filter by type "create" (which has 3 items)
-    const selects = screen.getAllByRole('combobox');
-    fireEvent.change(selects[0], { target: { value: 'create' } });
+    renderVaultTransactions(vault.id, path);
 
-    const exportBtn = screen.getByRole('button', { name: /Export CSV/i });
-    fireEvent.click(exportBtn);
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
+        `${vault.name} Transactions`
+      );
+    });
+  }
 
-    expect(toCsv).toHaveBeenCalledTimes(1);
-    const callArgs = vi.mocked(toCsv).mock.calls[0];
-    // Should only have the 3 filtered "create" transactions
-    expect(callArgs[0]).toHaveLength(3);
-    expect((callArgs[0] as Transaction[]).every(tx => tx.type === 'create')).toBe(true);
+  it('exports every row across all pages with a single downloadCsv call', async () => {
+    const transactions = makeTransactions(25);
+    await renderWithTransactions(transactions);
 
-    expect(downloadCsv).toHaveBeenCalledTimes(1);
+    // Only the first page is rendered.
+    expect(screen.getAllByTestId(/^vault-tx-/)).toHaveLength(
+      DEFAULT_VALIDATION_HISTORY_PAGE_SIZE
+    );
+
+    const getVaultSpy = vi.spyOn(vaultService, 'getVault');
+    const getTransactionsSpy = vi.spyOn(vaultService, 'getTransactions');
+    const fetchSpy = vi.fn();
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = fetchSpy as unknown as typeof fetch;
+
+    try {
+      fireEvent.click(screen.getByRole('button', { name: /Export CSV/i }));
+
+      const downloadCsvMock = vi.mocked(csvUtils.downloadCsv);
+      expect(downloadCsvMock).toHaveBeenCalledTimes(1);
+
+      const [csv, filename] = downloadCsvMock.mock.calls[0];
+      expect(filename).toMatch(/^vault-1-transactions-\d{8}\.csv$/);
+
+      const lines = csv.trim().split('\n');
+      // Header + every transaction across all pages.
+      expect(lines).toHaveLength(transactions.length + 1);
+      for (const tx of transactions) {
+        expect(csv).toContain(tx.hash);
+      }
+
+      // Export must not trigger any network activity.
+      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(getVaultSpy).toHaveBeenCalledTimes(1);
+      expect(getTransactionsSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 
-  it('disables the export button when the filtered list is empty', () => {
-    renderPage();
+  it('sanitises the vault ID in the export filename', async () => {
+    const hostileVault: Vault = { ...mockVault, id: '../x', name: 'Hostile Vault' };
+    await renderWithTransactions(mockTransactions, hostileVault, '/vaults/../x/transactions');
 
-    // Enter a search query that matches nothing
-    const searchInput = screen.getByPlaceholderText(/search by transaction hash/i);
-    fireEvent.change(searchInput, { target: { value: 'nonexistenthash12345' } });
+    fireEvent.click(screen.getByRole('button', { name: /Export CSV/i }));
 
-    const exportBtn = screen.getByRole('button', { name: /Export CSV/i });
-    expect(exportBtn).toBeDisabled();
+    const downloadCsvMock = vi.mocked(csvUtils.downloadCsv);
+    expect(downloadCsvMock).toHaveBeenCalledTimes(1);
 
-    // Clicking it does not trigger download
-    vi.mocked(downloadCsv).mockClear();
-    fireEvent.click(exportBtn);
-    expect(downloadCsv).not.toHaveBeenCalled();
+    const [, filename] = downloadCsvMock.mock.calls[0];
+    expect(filename).toMatch(/^vault-x-transactions-\d{8}\.csv$/);
+    expect(filename).not.toContain('/');
+    expect(filename).not.toContain('..');
+  });
+
+  it('disables the export button with an explanation when there are no transactions', async () => {
+    await renderWithTransactions([]);
+
+    const exportButton = screen.getByRole('button', { name: /Export CSV/i });
+    expect(exportButton).toBeDisabled();
+
+    const explanation = screen.getByText(/no transactions to export/i);
+    expect(explanation).toBeInTheDocument();
+    expect(exportButton).toHaveAttribute('aria-describedby', explanation.id);
+
+    fireEvent.click(exportButton);
+    expect(vi.mocked(csvUtils.downloadCsv)).not.toHaveBeenCalled();
+  });
+
+  it('escapes a memo starting with "=" in the exported CSV', async () => {
+    const formulaTx: VaultTransaction = {
+      id: 'tx-formula',
+      type: 'create',
+      hash: '0x44444444444444444444444444444444',
+      timestamp: '2026-05-01T10:00:00.000Z',
+      amount: 1.5,
+      memo: '=SUM(A1:A2)',
+    };
+    await renderWithTransactions([formulaTx]);
+
+    fireEvent.click(screen.getByRole('button', { name: /Export CSV/i }));
+
+    const downloadCsvMock = vi.mocked(csvUtils.downloadCsv);
+    expect(downloadCsvMock).toHaveBeenCalledTimes(1);
+
+    const [csv] = downloadCsvMock.mock.calls[0];
+    expect(csv).toContain("'=SUM(A1:A2)");
+    expect(csv).not.toMatch(/(^|,)=SUM\(/);
+  });
+
+  it('announces the exported row count in a polite live region', async () => {
+    await renderWithTransactions(mockTransactions);
+
+    fireEvent.click(screen.getByRole('button', { name: /Export CSV/i }));
+
+    const status = await screen.findByText('Exported 3 transactions');
+    expect(status).toBeInTheDocument();
+    expect(status).toHaveAttribute('aria-live', 'polite');
   });
 });

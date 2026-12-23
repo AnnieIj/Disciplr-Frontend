@@ -1,45 +1,95 @@
-import { getNotifications } from "@/components/Notification/exampleNotification/example";
 import { create } from "zustand";
+import type { Notification } from "@/components/Notification/exampleNotification/example";
+import { initialPending, initialHistory } from "../fixtures/validations";
+import {
+  isApiEnabled,
+  type SubmitValidationInput,
+  type ValidationDecision,
+} from "../services/api";
+import { listPendingValidations, submitValidation } from "../services/vaultService";
+import { createSingleFlightRunner, type SingleFlightRunner } from "../utils/singleFlight";
+import { logger } from "../utils/logger";
 
 // --- Existing Notification Store ---
-const n = getNotifications();
-
-type NotificationItem = (typeof n)[number];
+export type NotificationItem = Notification;
 
 type notificationsType = {
   notification: NotificationItem[];
-  unreadCount: number;
   setNotification: (value: NotificationItem[]) => void;
   markRead: (id: string) => void;
   markAllRead: () => void;
+  dismiss: (id: string) => void;
+  clearAll: () => void;
 };
 
+/**
+ * Runtime guard for store entries. Types claim every entry is a
+ * `NotificationItem`, but callers can write arbitrary payloads through
+ * `setNotification`/`setState`, so every read path validates before touching
+ * entry fields. Non-objects are preserved (never crashed on, never silently
+ * dropped by a transition) and simply never match an id.
+ */
+const isRecord = (value: unknown): value is NotificationItem =>
+  typeof value === "object" && value !== null;
+
+const isList = (value: unknown): value is NotificationItem[] =>
+  Array.isArray(value);
+
 export const useNotification = create<notificationsType>((set) => ({
-  notification: n,
-  unreadCount: n.filter((item) => !item.isRead).length,
+  notification: [],
   setNotification: (value: NotificationItem[]) =>
-    set(() => ({
-      notification: value,
-      unreadCount: value.filter((item) => !item.isRead).length,
-    })),
+    set((state) => {
+      // Validation boundary: only arrays are accepted, and non-object entries
+      // are discarded so a hostile payload cannot poison later transitions
+      // (markRead/markAllRead/dismiss) or unread counting.
+      if (!Array.isArray(value)) return state;
+      return { notification: value.filter(isRecord) };
+    }),
   markRead: (id: string) =>
     set((state) => {
-      const idx = state.notification.findIndex((item) => item.id === id);
+      if (!isList(state.notification)) return state;
+      const idx = state.notification.findIndex(
+        (item) => isRecord(item) && item.id === id,
+      );
       if (idx === -1) return state;
       const item = state.notification[idx];
       if (item.isRead) return state;
       const notification = [...state.notification];
       notification[idx] = { ...item, isRead: true };
-      return { notification, unreadCount: state.unreadCount - 1 };
+      return { notification };
     }),
   markAllRead: () =>
-    set((state) => ({
-      notification: state.notification.map((item) =>
-        item.isRead ? item : { ...item, isRead: true },
-      ),
-      unreadCount: 0,
+    set((state) => {
+      if (!isList(state.notification)) return state;
+      return {
+        notification: state.notification.map((item) =>
+          isRecord(item) && !item.isRead ? { ...item, isRead: true } : item,
+        ),
+      };
+    }),
+  dismiss: (id: string) =>
+    set((state) => {
+      if (!isList(state.notification)) return state;
+      return {
+        notification: state.notification.filter(
+          (item) => !(isRecord(item) && item.id === id),
+        ),
+      };
+    }),
+  clearAll: () =>
+    set(() => ({
+      notification: [],
     })),
 }));
+
+export const useUnreadCount = () =>
+  useNotification((state) =>
+    isList(state.notification)
+      ? state.notification.filter(
+          (item) => isRecord(item) && !item.isRead,
+        ).length
+      : 0,
+  );
 
 
 // --- New Verifier Store ---
@@ -49,101 +99,205 @@ export type ValidationTask = {
   owner: string;
   amount: string;
   deadline: string;
-  daysRemaining: number;
   status: 'pending' | 'approved' | 'rejected';
   milestone: string;
   evidenceUrl?: string;
   notes?: string;
+  criteria?: string[];
+  decidedAt?: string;
+  vaultId?: string;
+  milestoneId?: string;
+  assignedVerifier?: string;
 };
+
+export type ValidationDecisionOutcome = {
+  id: string;
+  ok: boolean;
+  error?: string;
+};
+
+type QueueLoadOptions = { force?: boolean };
 
 type VerifierStoreType = {
   pendingValidations: ValidationTask[];
   validationHistory: ValidationTask[];
-  approveValidation: (id: string, notes?: string) => void;
-  rejectValidation: (id: string, notes?: string) => void;
-  batchApprove: (ids: string[], notes?: string) => void;
-  batchReject: (ids: string[], notes?: string) => void;
+  approveValidation: (id: string, notes?: string) => void | Promise<void>;
+  rejectValidation: (id: string, notes?: string) => void | Promise<void>;
+  batchApprove: (ids: string[], notes?: string) => void | Promise<ValidationDecisionOutcome[]>;
+  batchReject: (ids: string[], notes?: string) => void | Promise<ValidationDecisionOutcome[]>;
+  loadQueue: (options?: QueueLoadOptions) => Promise<void>;
 };
 
-// Mock initial data based on the issue requirements
-const initialPending: ValidationTask[] = [
-  {
-    id: 'v-101',
-    vaultName: 'Q3 Development Fund',
-    owner: '0x1234...abcd',
-    amount: '50,000 USDC',
-    deadline: '2026-05-15',
-    daysRemaining: 16,
-    status: 'pending',
-    milestone: 'Beta Release Deployment',
-    evidenceUrl: 'https://github.com/example/release-v1',
-  },
-  {
-    id: 'v-102',
-    vaultName: 'Community Grant #42',
-    owner: '0x8888...9999',
-    amount: '10,000 USDC',
-    deadline: '2026-05-02',
-    daysRemaining: 3,
-    status: 'pending',
-    milestone: 'Design System Figma Delivery',
-    evidenceUrl: 'https://figma.com/example-link',
-  }
-];
+// Mock initial data lives in src/fixtures/validations.ts (imported at top).
 
-const initialHistory: ValidationTask[] = [
-  {
-    id: 'v-099',
-    vaultName: 'Audit Bounty',
-    owner: '0x7777...4444',
-    amount: '5,000 USDC',
-    deadline: '2026-04-10',
-    daysRemaining: 0,
-    status: 'approved',
-    milestone: 'Smart Contract Security Audit',
-    notes: 'Audit looks solid, all critical issues addressed.',
-  }
-];
+const submissionRunners = new Map<string, SingleFlightRunner<[SubmitValidationInput], void>>();
 
-export const useVerifierStore = create<VerifierStoreType>((set, get) => ({
-  pendingValidations: initialPending,
-  validationHistory: initialHistory,
-  
-  approveValidation: (id, notes) => set((state) => {
-    const taskIndex = state.pendingValidations.findIndex(t => t.id === id);
-    if (taskIndex === -1) return state;
-    
-    const task = { ...state.pendingValidations[taskIndex], status: 'approved' as const, notes };
-    const newPending = [...state.pendingValidations];
-    newPending.splice(taskIndex, 1);
-    
+function getSubmissionRunner(taskId: string): SingleFlightRunner<[SubmitValidationInput], void> {
+  let runner = submissionRunners.get(taskId);
+  if (!runner) {
+    runner = createSingleFlightRunner((input: SubmitValidationInput) => submitValidation(input));
+    submissionRunners.set(taskId, runner);
+  }
+  return runner;
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error && error.message.trim() ? error.message : 'Unknown validation error.';
+}
+
+function applyDecision(
+  state: VerifierStoreType,
+  ids: string[],
+  decision: ValidationDecision,
+  notes?: string,
+) {
+  const targets = new Set([...new Set(ids)]);
+  if (targets.size === 0) return state;
+
+  const decidedAt = new Date().toISOString();
+  const moved = state.pendingValidations
+    .filter((task) => targets.has(task.id))
+    .map((task) => ({
+      ...task,
+      status: decision === 'approve' ? ('approved' as const) : ('rejected' as const),
+      notes,
+      decidedAt,
+    }));
+
+  if (moved.length === 0) return state;
+
+  return {
+    pendingValidations: state.pendingValidations.filter((task) => !targets.has(task.id)),
+    validationHistory: [...moved.reverse(), ...state.validationHistory],
+  };
+}
+
+function rollbackDecision(
+  snapshot: Pick<VerifierStoreType, 'pendingValidations' | 'validationHistory'>,
+  failedIds: Set<string>,
+) {
+  return (state: VerifierStoreType) => {
+    const currentIds = new Set(state.pendingValidations.map((task) => task.id));
+    const snapshotIds = new Set(snapshot.pendingValidations.map((task) => task.id));
+    const pendingValidations = snapshot.pendingValidations
+      .filter((task) => failedIds.has(task.id) || currentIds.has(task.id))
+      .map((task) =>
+        failedIds.has(task.id)
+          ? { ...task, status: 'pending' as const, notes: undefined, decidedAt: undefined }
+          : task,
+      );
+
+    state.pendingValidations.forEach((task) => {
+      if (!snapshotIds.has(task.id)) pendingValidations.push(task);
+    });
+
     return {
-      pendingValidations: newPending,
-      validationHistory: [task, ...state.validationHistory]
+      pendingValidations,
+      validationHistory: state.validationHistory.filter((task) => !failedIds.has(task.id)),
     };
-  }),
-  
-  rejectValidation: (id, notes) => set((state) => {
-    const taskIndex = state.pendingValidations.findIndex(t => t.id === id);
-    if (taskIndex === -1) return state;
-    
-    const task = { ...state.pendingValidations[taskIndex], status: 'rejected' as const, notes };
-    const newPending = [...state.pendingValidations];
-    newPending.splice(taskIndex, 1);
-    
-    return {
-      pendingValidations: newPending,
-      validationHistory: [task, ...state.validationHistory]
+  };
+}
+
+export const useVerifierStore = create<VerifierStoreType>((set, get) => {
+  const submitDecisions = async (
+    ids: string[],
+    decision: ValidationDecision,
+    notes?: string,
+  ): Promise<ValidationDecisionOutcome[]> => {
+    const state = get();
+    const decidedIds = new Set(state.validationHistory.map((task) => task.id));
+    const targets = state.pendingValidations.filter(
+      (task) => ids.includes(task.id) && !decidedIds.has(task.id),
+    );
+    if (targets.length === 0) return [];
+
+    const snapshot = {
+      pendingValidations: state.pendingValidations,
+      validationHistory: state.validationHistory,
     };
-  }),
+    set((current) => applyDecision(current, targets.map((task) => task.id), decision, notes));
 
-  // Batch mutators are implemented in terms of the single-task mutators so the
-  // pending -> history transition stays identical for one or many tasks.
-  batchApprove: (ids, notes) => {
-    ids.forEach(id => get().approveValidation(id, notes));
-  },
+    const outcomes = await Promise.all(
+      targets.map(async (task): Promise<ValidationDecisionOutcome> => {
+        try {
+          await getSubmissionRunner(task.id).run({
+            id: task.id,
+            vaultId: task.vaultId ?? task.id,
+            milestoneId: task.milestoneId ?? task.id,
+            decision,
+            notes,
+            verifier: task.assignedVerifier,
+          });
+          return { id: task.id, ok: true };
+        } catch (error) {
+          return { id: task.id, ok: false, error: errorMessage(error) };
+        }
+      }),
+    );
 
-  batchReject: (ids, notes) => {
-    ids.forEach(id => get().rejectValidation(id, notes));
-  }
-}));
+    const failedIds = new Set(
+      outcomes.filter((outcome) => !outcome.ok).map((outcome) => outcome.id),
+    );
+    if (failedIds.size > 0) {
+      set(rollbackDecision(snapshot, failedIds));
+    }
+    return outcomes;
+  };
+
+  return {
+    pendingValidations: initialPending,
+    validationHistory: initialHistory,
+
+    approveValidation: (id, notes) => {
+      if (!isApiEnabled()) {
+        set((state) => applyDecision(state, [id], 'approve', notes));
+        return;
+      }
+      return submitDecisions([id], 'approve', notes).then((outcomes) => {
+        const failed = outcomes.find((outcome) => !outcome.ok);
+        if (failed) throw new Error(failed.error ?? `Unable to approve ${id}.`);
+      });
+    },
+
+    rejectValidation: (id, notes) => {
+      if (!isApiEnabled()) {
+        set((state) => applyDecision(state, [id], 'reject', notes));
+        return;
+      }
+      return submitDecisions([id], 'reject', notes).then((outcomes) => {
+        const failed = outcomes.find((outcome) => !outcome.ok);
+        if (failed) throw new Error(failed.error ?? `Unable to reject ${id}.`);
+      });
+    },
+
+    batchApprove: (ids, notes) => {
+      if (!isApiEnabled()) {
+        set((state) => applyDecision(state, ids, 'approve', notes));
+        return;
+      }
+      return submitDecisions(ids, 'approve', notes);
+    },
+
+    batchReject: (ids, notes) => {
+      if (!isApiEnabled()) {
+        set((state) => applyDecision(state, ids, 'reject', notes));
+        return;
+      }
+      return submitDecisions(ids, 'reject', notes);
+    },
+
+    loadQueue: async (options) => {
+      if (!isApiEnabled()) return;
+      try {
+        const tasks = await listPendingValidations(options);
+        set({ pendingValidations: tasks });
+      } catch (error) {
+        logger.warn('[useVerifierStore] Unable to load verifier queue from API.', {
+          error: errorMessage(error),
+        });
+      }
+    },
+  };
+});
+
+export * from "./notificationPreferences";
