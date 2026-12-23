@@ -2,6 +2,7 @@ import { Component, type ErrorInfo, type ReactNode } from 'react'
 import { logger } from '../utils/logger'
 import { createReferenceId } from '../utils/referenceId'
 import { reportError } from '../utils/errorReporter'
+import { useCopyToClipboard } from '../hooks/useCopyToClipboard'
 
 /**
  * How a boundary renders its fallback.
@@ -52,6 +53,52 @@ function areResetKeysEqual(
   if (!previous || !next) return false
   if (previous.length !== next.length) return false
   return previous.every((value, index) => Object.is(value, next[index]))
+}
+
+function ReferenceIdBox({ referenceId }: { referenceId: string }) {
+  const { status, copy } = useCopyToClipboard()
+
+  return (
+    <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-left text-sm">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <div style={{ color: 'var(--text-secondary)' }}>Reference ID</div>
+          <code
+            className="select-text font-mono font-semibold"
+            style={{ color: 'var(--text-primary)' }}
+          >
+            {referenceId}
+          </code>
+        </div>
+        <button
+          type="button"
+          onClick={() => void copy(referenceId)}
+          aria-label="Copy reference ID"
+          title={`Copy reference ID ${referenceId}`}
+          className="rounded-lg border border-[var(--border)] px-3 py-1.5 text-xs font-semibold"
+          style={{
+            color: 'var(--text-primary)',
+            background: 'transparent',
+          }}
+        >
+          Copy
+        </button>
+      </div>
+      <div
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        className="mt-1 min-h-[1rem] text-xs"
+        style={{
+          color:
+            status === 'error' ? 'var(--danger)' : 'var(--text-secondary)',
+        }}
+      >
+        {status === 'copied' && 'Copied'}
+        {status === 'error' && 'Copy failed - select the ID manually'}
+      </div>
+    </div>
+  )
 }
 
 export default class ErrorBoundary extends Component<Props, State> {
@@ -154,15 +201,7 @@ export default class ErrorBoundary extends Component<Props, State> {
             support with the reference ID below.
           </p>
 
-          <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-left text-sm">
-            <div style={{ color: "var(--text-secondary)" }}>Reference ID</div>
-            <div
-              className="font-semibold"
-              style={{ color: "var(--text-primary)" }}
-            >
-              {referenceId}
-            </div>
-          </div>
+          <ReferenceIdBox referenceId={referenceId} />
 
           <div className="flex flex-wrap items-center justify-center gap-3">
             <button
