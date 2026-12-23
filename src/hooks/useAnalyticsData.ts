@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { isApiEnabled } from '../services/api'
-import { listAllActivity, listVaults, type VaultActivityRecord } from '../services/vaultService'
+import { getCachedActivity, listAllActivity, listVaults, type VaultActivityRecord } from '../services/vaultService'
 import type { Vault } from '../types/vault'
 import { logger } from '../utils/logger'
 import { dedupeByName } from '../utils/analyticsRange'
@@ -37,6 +37,7 @@ export interface AnalyticsDataState {
   chartData: ReturnType<typeof buildAnalyticsSeries>
   prevChartData: ReturnType<typeof buildAnalyticsSeries>
   vaultStatusData: { name: string; value: number }[]
+  activity: VaultActivityRecord[]
   isLoading: boolean
   error: string | null
   retry: () => void
@@ -58,7 +59,7 @@ export function useAnalyticsData(
   const [source, setSource] = useState<SourceState>(() => ({
     mode,
     vaults: [],
-    activity: [],
+    activity: fixtureMode ? getCachedActivity() : [],
     loading: !fixtureMode,
     error: null,
   }))
@@ -68,7 +69,7 @@ export function useAnalyticsData(
   useEffect(() => {
     let cancelled = false
     if (fixtureMode) {
-      setSource({ mode: 'fixture', vaults: [], activity: [], loading: false, error: null })
+      setSource({ mode: 'fixture', vaults: [], activity: getCachedActivity(), loading: false, error: null })
       return () => {
         cancelled = true
       }
@@ -142,6 +143,7 @@ export function useAnalyticsData(
     chartData,
     prevChartData,
     vaultStatusData: statusData,
+    activity: currentSource?.activity ?? [],
     isLoading: !fixtureMode && (!currentSource || currentSource.loading),
     error: currentSource?.error ?? null,
     retry,

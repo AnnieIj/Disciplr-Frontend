@@ -176,7 +176,9 @@ export interface VaultActivityRecord {
   vaultId?: string;
   vault: string;
   amount: number;
-  fee: number;
+  amountExact?: string;
+  fee: number | null;
+  feeExact?: string;
   block: number;
   hash: string;
   status: "confirmed" | "pending" | "failed";

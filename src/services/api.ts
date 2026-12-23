@@ -179,6 +179,7 @@ export function parseApiActivity(raw: unknown): ParseResult<ApiActivity> {
     issues.push("Activity vaultId must be a string.");
   }
   if (!isFiniteNumericValue(raw.amount)) issues.push("Activity amount must be a finite numeric value.");
+  if (raw.fee != null && !isFiniteNumericValue(raw.fee)) issues.push("Activity fee must be a finite numeric value.");
   if (typeof raw.status !== "string") issues.push("Activity status must be a string.");
   if (typeof raw.hash !== "string") issues.push("Activity hash must be a string.");
   if (raw.memo !== undefined && typeof raw.memo !== "string") {
@@ -193,6 +194,7 @@ export function parseApiActivity(raw: unknown): ParseResult<ApiActivity> {
       type: raw.type as string,
       vaultId: typeof raw.vaultId === "string" ? raw.vaultId : "",
       amount: String(raw.amount),
+      ...(raw.fee != null ? { fee: String(raw.fee) } : {}),
       status: raw.status as string,
       hash: raw.hash as string,
       memo: typeof raw.memo === "string" ? raw.memo : "",
@@ -1157,7 +1159,9 @@ export async function apiListActivity(options: ListActivityOptions = {}): Promis
       vaultId: a.vaultId,
       vault: v ? v.name || a.vaultId : a.vaultId,
       amount: parseFiniteAmount(a.amount, 0),
-      fee: 0,
+      amountExact: a.amount,
+      fee: a.fee == null ? null : parseFiniteAmount(a.fee, 0),
+      ...(a.fee != null ? { feeExact: String(a.fee) } : {}),
       block: 0,
       hash: a.hash,
       status: normalizeActivityStatus(a.status),

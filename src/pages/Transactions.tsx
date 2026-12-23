@@ -268,7 +268,7 @@ export default function Transactions() {
                     <TxHashCell hash={(r as { hash?: string }).hash} network={network} />
                   </td>
                   <td style={{ padding: 8 }}>{r.status}</td>
-                  <td style={{ padding: 8, textAlign: "right" }}>{formatUsdc(r.fee)}</td>
+                  <td style={{ padding: 8, textAlign: "right" }}>{formatUsdc(r.fee ?? 0)}</td>
                 </tr>
               ))}
             </tbody>

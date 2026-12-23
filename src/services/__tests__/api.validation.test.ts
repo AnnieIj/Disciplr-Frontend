@@ -110,6 +110,9 @@ describe("api.ts runtime validation guards", () => {
   it("parseApiActivity accepts unknown type strings for fallback mapping and rejects NaN amounts", () => {
     expect(parseApiActivity(makeRawActivity({ type: "weird" })).ok).toBe(true);
     expect(parseApiActivity(makeRawActivity({ amount: "not-a-number" })).ok).toBe(false);
+    const withFee = parseApiActivity(makeRawActivity({ amount: "0.1234567", fee: "0.0000001" }));
+    expect(withFee.ok && withFee.value.amount).toBe("0.1234567");
+    expect(withFee.ok && withFee.value.fee).toBe("0.0000001");
   });
 
   it("parseApiStats validates numeric fields and nullable successRate", () => {
@@ -236,6 +239,8 @@ describe("API readers runtime validation", () => {
     const activities = await apiListActivity();
     expect(activities).toHaveLength(1);
     expect(activities[0].type).toBe(FALLBACK_ACTIVITY_TYPE);
+    expect(activities[0].fee).toBeNull();
+    expect(activities[0].amountExact).toBe("100");
 
     fetchMock
       .mockResolvedValueOnce(apiResponse("oops"))
