@@ -36,6 +36,8 @@ jobs:
         run: npx --no-install jest
       - run: pnpm run lint
       - run: pnpm run build
+      - name: Check bundle size budgets
+        run: pnpm run check:bundle
       - run: pnpm run test
 
   e2e:
