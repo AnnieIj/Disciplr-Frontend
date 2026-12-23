@@ -1,6 +1,7 @@
 import { logger } from './logger';
 import { createReferenceId } from './referenceId';
 import { normalisePathname, resolveVitalsEndpoint } from './vitalsSink';
+import { snapshotBreadcrumbs, type BreadcrumbSnapshotEntry } from './breadcrumbs';
 import { useToastStore } from '../Zustand/toastStore';
 import { env as appEnv } from '../config/env';
 
@@ -80,6 +81,8 @@ export interface ErrorReportingPayload {
   route: string;
   appVersion: string;
   ts: number;
+  /** Scrubbed trail of recent routes/API failures/connectivity/wallet events (#1806). */
+  breadcrumbs?: BreadcrumbSnapshotEntry[];
 }
 
 export interface ErrorReportingSink {
@@ -275,6 +278,7 @@ export function createErrorReportingSink(
           route,
           appVersion,
           ts: timestamp,
+          breadcrumbs: snapshotBreadcrumbs(timestamp),
         };
         const payloadJson = JSON.stringify(payload);
         const body = new Blob([payloadJson], {

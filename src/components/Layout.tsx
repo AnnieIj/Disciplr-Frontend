@@ -8,7 +8,7 @@ import NavLink from "./NavLink";
 import { Text } from "./Text";
 import { TrustlineBanner } from "./TrustlineBanner";
 import { ConnectivityBanner } from "./ConnectivityBanner";
-import { initConnectivityListeners } from "../services/connectivity";
+import { initConnectivityListeners, useConnectivityStore } from "../services/connectivity";
 import NotificationBell from "./Notification/NotificationBell";
 import { ShortcutsHelp } from "./ShortcutsHelp";
 import ErrorBoundary from "./ErrorBoundary";
@@ -27,6 +27,7 @@ import {
 import { useBreakpoint } from "../utils/useBreakpoint";
 import RouteAnnouncer from "./RouteAnnouncer";
 import { useScrollRestoration } from "../hooks/useScrollRestoration";
+import { addBreadcrumb } from "../utils/breadcrumbs";
 import { usePushDelivery } from "../notifications/usePushDelivery";
 import { useNotificationSync } from "../hooks/useNotificationSync";
 import { hasActiveNavigationGuard } from "../utils/navigationGuard";
@@ -124,6 +125,27 @@ export default function Layout({ children }: LayoutProps) {
 
   useEffect(() => {
     initConnectivityListeners();
+  }, []);
+
+  // Breadcrumbs (#1806): route changes and connectivity transitions leading up
+  // to an error report. Paths are normalised (`/vaults/:id`), so ids never leak.
+  useEffect(() => {
+    if (isValidPathname(location.pathname)) {
+      addBreadcrumb({ kind: "route", message: location.pathname });
+    }
+  }, [location.pathname]);
+
+  useEffect(() => {
+    let previous = useConnectivityStore.getState().status;
+    return useConnectivityStore.subscribe((state) => {
+      if (state.status === previous) return;
+      addBreadcrumb({
+        kind: "connectivity",
+        message: `connectivity ${previous} -> ${state.status}`,
+        detail: { from: previous, to: state.status },
+      });
+      previous = state.status;
+    });
   }, []);
 
   // Push delivery is mounted exactly once, here: a single subscriber owns the

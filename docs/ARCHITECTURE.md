@@ -140,6 +140,32 @@ Pure helpers and small framework-agnostic modules. Notable ones:
 Other helpers in this folder cover charting/typography, motion/reduced-motion,
 explorer links, address formatting, and logging.
 
+## Error Reports & Breadcrumbs (#1806)
+
+[`src/utils/errorReporter.ts`](../src/utils/errorReporter.ts) is the single
+place a failure is normalised, redacted, logged, and (for async failures the
+user would otherwise never see) surfaced as a toast. Boundary and global
+failures are reported with a support reference ID and a normalised route.
+
+[`src/utils/breadcrumbs.ts`](../src/utils/breadcrumbs.ts) keeps a bounded
+trail of what led up to a report:
+
+- A ring buffer of the last `MAX_BREADCRUMBS` (20) entries, each capped at
+  `MAX_BREADCRUMB_TEXT_LENGTH` (120) characters.
+- Recorded sources: route changes (Layout), API failures with status,
+  endpoint pattern and attempt count (`request()` in
+  [`src/services/api.ts`](../src/services/api.ts)), connectivity transitions
+  (offline / api-down / online), and wallet connect / disconnect / failure
+  events (no addresses).
+- Scrubbing: Stellar StrKeys are redacted, query strings and fragments are
+  stripped, and path ids become their pattern
+  (`/vaults/:id`, `/vaults/:id/milestones/:id/validate`).
+- Recording is a no-op outside dev unless error reporting is configured
+  (`VITE_ERROR_ENDPOINT`). `snapshotBreadcrumbs()` attaches timestamps
+  relative to the report time, and `errorReporter` includes the snapshot in
+  the payload sent to the sink. In dev,
+  `window.__disciplrBreadcrumbs()` returns the raw entries.
+
 ## Data Seam
 
 Page components do not read mock data directly. They depend on a single,

@@ -25,6 +25,7 @@ import {
 import { isDemoModeActive } from "./demoMode";
 import { env } from "../config/env";
 import { env } from "../config/env";
+import { addBreadcrumb, normaliseApiEndpoint } from "../utils/breadcrumbs";
 
 export const getRawApiBase = (): string | null => {
   const raw = env.apiBase?.trim();
@@ -499,11 +500,23 @@ export function walletHeaders(): Record<string, string> {
   return headers;
 }
 
+/**
+ * Records an API failure breadcrumb (#1806): endpoint pattern, status and
+ * attempt count only - never the full URL, ids or response body.
+ */
+function recordApiFailureBreadcrumb(path: string, status: number, attempts: number): void {
+  const endpoint = normaliseApiEndpoint(path);
+  addBreadcrumb({
+    kind: "api",
+    message: `api ${status === 0 ? "network-error" : status} ${endpoint}`,
+    detail: { status, endpoint, attempts },
+  });
+}
+
 async function request<T>(
   path: string,
   init?: RequestInit & { timeoutMs?: number },
-): Promise<T> {
-  const baseUrl = getRawApiBase();
+): Promise<T> {  const baseUrl = getRawApiBase();
   if (!baseUrl) throw new ApiError("API not configured", 0);
   const { timeoutMs, ...fetchInit } = init ?? {};
   const callerSignal = fetchInit.signal ?? undefined;
@@ -541,6 +554,7 @@ async function request<T>(
     if (isAbortError(err, callerSignal)) {
       throw err;
     }
+    recordApiFailureBreadcrumb(path, 0, err instanceof ApiError ? err.attempts : 1);
     useConnectivityStore.getState().reportApiFailure(0);
     if (err instanceof ApiError) {
       throw err;
@@ -587,6 +601,7 @@ async function request<T>(
     if (res.status >= 500) {
       useConnectivityStore.getState().reportApiFailure(res.status);
     }
+    recordApiFailureBreadcrumb(path, res.status, attempts);
     const serverError = typeof body.error === "string" ? body.error : undefined;
     const details = Array.isArray(body.details)
       ? body.details.filter((detail): detail is string => typeof detail === "string")

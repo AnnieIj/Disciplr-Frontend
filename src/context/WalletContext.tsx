@@ -19,6 +19,7 @@ import { useToastStore } from '../Zustand/toastStore';
 import { withTimeout, ConnectTimeoutError } from '../utils/withTimeout';
 import { env } from '../config/env';
 import { createCrossTabChannel, type CrossTabChannel, type CrossTabMessage } from '../utils/crossTab';
+import { addBreadcrumb } from '../utils/breadcrumbs';
 
 export type WalletNetwork = 'TESTNET' | 'PUBLIC';
 export type BalanceStatus = 'idle' | 'loading' | 'success' | 'no_trustline' | 'error';
@@ -266,6 +267,25 @@ export function WalletProvider({ children, adapter = defaultFreighterAdapter }: 
             active = false;
         };
     }, [state.address, state.sessionStatus, state.isDemo]);
+
+    // Breadcrumbs (#1806): wallet connect/disconnect/error transitions.
+    // Only the event kind is recorded - never the address or network details.
+    const previousWalletStatusRef = useRef(state.status);
+    useEffect(() => {
+        const previous = previousWalletStatusRef.current;
+        previousWalletStatusRef.current = state.status;
+        if (previous === state.status) return;
+        if (state.status === 'connected') {
+            addBreadcrumb({
+                kind: 'wallet',
+                message: state.isDemo ? 'wallet connected (demo)' : 'wallet connected',
+            });
+        } else if (state.status === 'error') {
+            addBreadcrumb({ kind: 'wallet', message: 'wallet connection failed' });
+        } else if (state.status === 'disconnected' && previous === 'connected') {
+            addBreadcrumb({ kind: 'wallet', message: 'wallet disconnected' });
+        }
+    }, [state.status, state.isDemo]);
 
     const fetchNetworkAndBalance = useCallback(
         async (pubKey: string, providedSeq?: number, knownNetwork?: WalletNetwork) => {
