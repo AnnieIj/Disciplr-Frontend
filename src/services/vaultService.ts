@@ -35,13 +35,18 @@ import {
   apiFailVault,
   apiListPendingValidations,
   apiListValidationHistory,
+  apiGetApprovalStatus,
+  apiApproveMilestone,
   apiSubmitValidation,
   apiListActivity,
   apiListTransactions,
   apiStats,
   buildVaultQuery,
   normalizeStatusValues,
+  type ApiMilestoneApprovalStatus,
   type ApiStats,
+  type ApproveMilestoneInput,
+  type ApproveMilestoneResult,
   type VaultFilter,
 } from "./api";
 import { getSession } from "../Zustand/sessionBoundary";
@@ -109,6 +114,50 @@ export async function submitValidation(input: SubmitValidationInput): Promise<vo
   if (!isApiEnabled()) return;
   await apiSubmitValidation(input);
   invalidatePendingValidationsCache();
+}
+
+export const APPROVAL_STATUS_CACHE_PREFIX = "approval-status:";
+
+export function invalidateApprovalStatusCache(
+  vaultId?: string,
+  milestoneId?: string,
+): void {
+  if (vaultId && milestoneId) {
+    invalidate(`${APPROVAL_STATUS_CACHE_PREFIX}${vaultId}:${milestoneId}`);
+    return;
+  }
+  invalidate(APPROVAL_STATUS_CACHE_PREFIX);
+}
+
+/** Cached approval status for a milestone (short TTL). */
+export function getMilestoneApprovalStatus(
+  vaultId: string,
+  milestoneId: string,
+  options?: CacheOptions,
+): Promise<ApiMilestoneApprovalStatus> {
+  if (!isApiEnabled()) {
+    return Promise.resolve({
+      approvedCount: 0,
+      approvalThreshold: 1,
+      isApproved: false,
+      approvals: [],
+    });
+  }
+  return cached(
+    `${APPROVAL_STATUS_CACHE_PREFIX}${vaultId}:${milestoneId}`,
+    () => apiGetApprovalStatus(vaultId, milestoneId),
+    { staleMs: 5_000, maxAgeMs: 30_000, ...options },
+  );
+}
+
+export async function submitMilestoneApproval(
+  input: ApproveMilestoneInput,
+): Promise<ApproveMilestoneResult> {
+  if (!isApiEnabled()) return { alreadyApproved: false };
+  const result = await apiApproveMilestone(input);
+  invalidateApprovalStatusCache(input.vaultId, input.milestoneId);
+  invalidatePendingValidationsCache();
+  return result;
 }
 
 export { MASTER_VAULTS } from "../fixtures/vaults";

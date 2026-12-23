@@ -1,5 +1,5 @@
-import { act, render, screen, fireEvent, within } from '@testing-library/react';
-import { vi, describe, it, expect, beforeEach } from 'vitest';
+import { act, render, screen, fireEvent, within, waitFor } from '@testing-library/react';
+import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import ValidationDetail from '../ValidationDetail';
 import { useVerifierStore } from '../../Zustand/Store';
@@ -13,6 +13,21 @@ vi.mock('focus-trap-react', () => ({
 // Mock Zustand store
 vi.mock('../../Zustand/Store', () => ({
   useVerifierStore: vi.fn(),
+}));
+
+const { mockGetMilestoneApprovalStatus } = vi.hoisted(() => ({
+  mockGetMilestoneApprovalStatus: vi.fn(),
+}));
+
+vi.mock('../../services/vaultService', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../services/vaultService')>();
+  return { ...actual, getMilestoneApprovalStatus: mockGetMilestoneApprovalStatus };
+});
+
+let mockWalletAddress: string | null = null;
+vi.mock('../../context/WalletContext', () => ({
+  useOptionalWallet: () => (mockWalletAddress ? { address: mockWalletAddress } : undefined),
+  useWallet: () => ({ address: mockWalletAddress }),
 }));
 
 const mockNavigate = vi.fn();
@@ -61,12 +76,24 @@ describe('ValidationDetail Page', () => {
     vi.useRealTimers();
     vi.clearAllMocks();
     mockVaultId = 'v-101';
+    mockWalletAddress = null;
+    mockGetMilestoneApprovalStatus.mockReset();
+    mockGetMilestoneApprovalStatus.mockResolvedValue({
+      approvedCount: 0,
+      approvalThreshold: 1,
+      isApproved: false,
+      approvals: [],
+    });
     window.localStorage.clear();
     mockStore({
       pendingValidations: mockPendingValidations,
       approveValidation: mockApproveValidation,
       rejectValidation: mockRejectValidation,
     });
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it('renders task details correctly', () => {
@@ -733,6 +760,134 @@ describe('ValidationDetail Page', () => {
     // Check both
     fireEvent.click(screen.getByLabelText('Criterion B'));
     expect(screen.getByRole('button', { name: /Approve Milestone/i })).not.toBeDisabled();
+  });
+
+  describe('Multi-verifier approval progress', () => {
+    const approver = 'GBVAQKGA5P4TIZSZJBS5AW3XNJOTYG6I3Y5CLIGCBBUZDHMVF7YE7XCQ';
+    const multiTask = {
+      ...mockPendingValidations[0],
+      vaultId: 'vault-1',
+      milestoneId: 'm-1',
+    };
+
+    it('renders 1 of 3 approvals with the approving address and progressbar values', async () => {
+      vi.stubEnv('VITE_API', 'https://api.test/api');
+      mockGetMilestoneApprovalStatus.mockResolvedValue({
+        approvedCount: 1,
+        approvalThreshold: 3,
+        isApproved: false,
+        approvals: [approver],
+      });
+      mockStore({
+        pendingValidations: [multiTask],
+        approveValidation: mockApproveValidation,
+        rejectValidation: mockRejectValidation,
+        loadQueue: vi.fn(),
+      });
+
+      render(
+        <MemoryRouter initialEntries={['/verifier/v-101']}>
+          <ValidationDetail />
+        </MemoryRouter>
+      );
+
+      const progress = await screen.findByRole('progressbar', { name: 'Approval progress' });
+      expect(progress).toHaveAttribute('aria-valuenow', '1');
+      expect(progress).toHaveAttribute('aria-valuemax', '3');
+      expect(screen.getByText(/1 of 3 approvals/i)).toBeInTheDocument();
+      expect(screen.getByLabelText(`Address ${approver}`)).toBeInTheDocument();
+    });
+
+    it('disables Approve when the connected wallet already approved', async () => {
+      vi.stubEnv('VITE_API', 'https://api.test/api');
+      mockWalletAddress = approver;
+      mockGetMilestoneApprovalStatus.mockResolvedValue({
+        approvedCount: 1,
+        approvalThreshold: 3,
+        isApproved: false,
+        approvals: [approver],
+      });
+      mockStore({
+        pendingValidations: [multiTask],
+        approveValidation: mockApproveValidation,
+        rejectValidation: mockRejectValidation,
+        loadQueue: vi.fn(),
+      });
+
+      render(
+        <MemoryRouter initialEntries={['/verifier/v-101']}>
+          <ValidationDetail />
+        </MemoryRouter>
+      );
+
+      await screen.findByRole('progressbar', { name: 'Approval progress' });
+      expect(screen.getByRole('button', { name: /Approve Milestone/i })).toBeDisabled();
+    });
+
+    it('refetches status and force-refreshes the queue after a multi-verifier approval', async () => {
+      vi.stubEnv('VITE_API', 'https://api.test/api');
+      const loadQueue = vi.fn();
+      const approveValidation = vi.fn().mockResolvedValue(undefined);
+      mockGetMilestoneApprovalStatus
+        .mockResolvedValueOnce({
+          approvedCount: 1,
+          approvalThreshold: 3,
+          isApproved: false,
+          approvals: ['GOTHER'],
+        })
+        .mockResolvedValue({
+          approvedCount: 2,
+          approvalThreshold: 3,
+          isApproved: false,
+          approvals: ['GOTHER', approver],
+        });
+      mockStore({
+        pendingValidations: [multiTask],
+        approveValidation,
+        rejectValidation: mockRejectValidation,
+        loadQueue,
+      });
+
+      render(
+        <MemoryRouter initialEntries={['/verifier/v-101']}>
+          <ValidationDetail />
+        </MemoryRouter>
+      );
+
+      await screen.findByRole('progressbar', { name: 'Approval progress' });
+      fireEvent.click(screen.getByRole('button', { name: /Approve Milestone/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Confirm Approve/i }));
+
+      await waitFor(() => expect(loadQueue).toHaveBeenCalledWith({ force: true }));
+      await waitFor(() => expect(mockGetMilestoneApprovalStatus.mock.calls.length).toBeGreaterThan(1));
+      await waitFor(() => expect(screen.getByText(/2 of 3 approvals/i)).toBeInTheDocument());
+      expect(mockNavigate).not.toHaveBeenCalled();
+    });
+
+    it('shows an informational message when the approval was already recorded (409)', async () => {
+      const loadQueue = vi.fn();
+      mockApproveValidation.mockResolvedValueOnce('You have already approved this milestone.');
+      mockStore({
+        pendingValidations: mockPendingValidations,
+        approveValidation: mockApproveValidation,
+        rejectValidation: mockRejectValidation,
+        loadQueue,
+      });
+
+      render(
+        <MemoryRouter initialEntries={['/verifier/v-101']}>
+          <ValidationDetail />
+        </MemoryRouter>
+      );
+
+      fireEvent.click(screen.getByText('Approve Milestone'));
+      fireEvent.click(screen.getByRole('button', { name: /Confirm Approve/i }));
+
+      const notice = await screen.findByRole('status');
+      expect(notice).toHaveTextContent(/already approved/i);
+      expect(loadQueue).toHaveBeenCalledWith({ force: true });
+      expect(mockNavigate).not.toHaveBeenCalled();
+    });
   });
 
   describe('Failure Path & Boundary Coverage', () => {

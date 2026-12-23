@@ -3,13 +3,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const {
   mockSubmitValidation,
   mockListPendingValidations,
-  mockListValidationHistory,
-  mockInvalidateValidationHistoryCache,
+  mockGetMilestoneApprovalStatus,
+  mockSubmitMilestoneApproval,
 } = vi.hoisted(() => ({
   mockSubmitValidation: vi.fn(),
   mockListPendingValidations: vi.fn(),
   mockListValidationHistory: vi.fn(),
   mockInvalidateValidationHistoryCache: vi.fn(),
+  mockGetMilestoneApprovalStatus: vi.fn(),
+  mockSubmitMilestoneApproval: vi.fn(),
 }));
 
 vi.mock("../../services/vaultService", () => ({
@@ -17,6 +19,8 @@ vi.mock("../../services/vaultService", () => ({
   listPendingValidations: mockListPendingValidations,
   listValidationHistory: mockListValidationHistory,
   invalidateValidationHistoryCache: mockInvalidateValidationHistoryCache,
+  getMilestoneApprovalStatus: mockGetMilestoneApprovalStatus,
+  submitMilestoneApproval: mockSubmitMilestoneApproval,
 }));
 
 import {
@@ -48,10 +52,19 @@ describe("verifier store — API mode", () => {
     mockListPendingValidations.mockReset();
     mockListValidationHistory.mockReset();
     mockInvalidateValidationHistoryCache.mockReset();
+    mockGetMilestoneApprovalStatus.mockReset();
+    mockSubmitMilestoneApproval.mockReset();
     mockSubmitValidation.mockResolvedValue(undefined);
     mockListPendingValidations.mockResolvedValue([]);
     mockListValidationHistory.mockResolvedValue([]);
     __resetSessionForTests();
+    mockGetMilestoneApprovalStatus.mockResolvedValue({
+      approvedCount: 0,
+      approvalThreshold: 1,
+      isApproved: false,
+      approvals: [],
+    });
+    mockSubmitMilestoneApproval.mockResolvedValue({ alreadyApproved: false });
     useVerifierStore.setState({
       pendingDecisions: {},
       pendingValidations: [
@@ -205,8 +218,7 @@ describe("verifier store — API mode", () => {
     const first = useVerifierStore.getState().approveValidation("a", "note");
     const second = useVerifierStore.getState().approveValidation("a", "note");
 
-    await Promise.resolve();
-    expect(mockSubmitValidation).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(mockSubmitValidation).toHaveBeenCalledTimes(1));
     resolveSubmit();
     await Promise.all([first, second]);
     expect(useVerifierStore.getState().validationHistory.map((item) => item.id)).toEqual(["a"]);
@@ -224,6 +236,66 @@ describe("verifier store — API mode", () => {
     expect(outcomes).toEqual([]);
     expect(mockSubmitValidation).not.toHaveBeenCalled();
     expect(useVerifierStore.getState().validationHistory).toHaveLength(1);
+  });
+
+  it("routes approvals through /approve when the threshold is greater than 1", async () => {
+    useVerifierStore.setState({
+      pendingValidations: [task("a", { vaultId: "vault-a", milestoneId: "m-a", assignedVerifier: "GVERIFIER" })],
+      validationHistory: [],
+    });
+    mockGetMilestoneApprovalStatus.mockResolvedValueOnce({
+      approvedCount: 1,
+      approvalThreshold: 3,
+      isApproved: false,
+      approvals: ["GOTHER"],
+    });
+
+    const outcomes = await useVerifierStore.getState().batchApprove(["a"], "note");
+
+    expect(outcomes).toEqual([{ id: "a", ok: true }]);
+    expect(mockSubmitMilestoneApproval).toHaveBeenCalledWith({
+      vaultId: "vault-a",
+      milestoneId: "m-a",
+      verifier: "GVERIFIER",
+    });
+    expect(mockSubmitValidation).not.toHaveBeenCalled();
+  });
+
+  it("keeps the /validate path when the threshold is 1", async () => {
+    useVerifierStore.setState({
+      pendingValidations: [task("a", { vaultId: "vault-a", milestoneId: "m-a" })],
+      validationHistory: [],
+    });
+    mockGetMilestoneApprovalStatus.mockResolvedValueOnce({
+      approvedCount: 0,
+      approvalThreshold: 1,
+      isApproved: false,
+      approvals: [],
+    });
+
+    await useVerifierStore.getState().batchApprove(["a"], "note");
+
+    expect(mockSubmitValidation).toHaveBeenCalledTimes(1);
+    expect(mockSubmitMilestoneApproval).not.toHaveBeenCalled();
+  });
+
+  it("returns an informational message for an already-approved 409 response", async () => {
+    useVerifierStore.setState({
+      pendingValidations: [task("a", { vaultId: "vault-a", milestoneId: "m-a" })],
+      validationHistory: [],
+    });
+    mockGetMilestoneApprovalStatus.mockResolvedValueOnce({
+      approvedCount: 1,
+      approvalThreshold: 3,
+      isApproved: false,
+      approvals: ["GOTHER"],
+    });
+    mockSubmitMilestoneApproval.mockResolvedValueOnce({ alreadyApproved: true });
+
+    const info = await useVerifierStore.getState().approveValidation("a", "note");
+
+    expect(info).toMatch(/already approved/i);
+    expect(useVerifierStore.getState().validationHistory.map((item) => item.id)).toEqual(["a"]);
   });
 
   it("keeps the synchronous fixture behaviour when the API is unset", async () => {

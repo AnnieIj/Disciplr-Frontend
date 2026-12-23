@@ -974,6 +974,102 @@ export async function apiListValidationHistory(verifier: string): Promise<Valida
   return mapApiVaultsToValidationHistory(vaults, activity, verifier);
 }
 
+export interface ApiMilestoneApprovalStatus {
+  approvedCount: number;
+  approvalThreshold: number;
+  isApproved: boolean;
+  approvals: string[];
+}
+
+export function parseApprovalStatus(
+  raw: unknown,
+): ParseResult<ApiMilestoneApprovalStatus> {
+  if (!isRecord(raw)) {
+    return { ok: false, issues: ["Approval status response must be an object."] };
+  }
+  const payload = isRecord(raw.approvalStatus) ? raw.approvalStatus : raw;
+  const issues: string[] = [];
+
+  const approvedCount = payload.approvedCount;
+  const approvalThreshold = payload.approvalThreshold;
+  const isApproved = payload.isApproved;
+  const approvals = payload.approvals;
+
+  if (typeof approvedCount !== "number" || !Number.isFinite(approvedCount)) {
+    issues.push("approvedCount must be a finite number.");
+  }
+  if (typeof approvalThreshold !== "number" || !Number.isFinite(approvalThreshold)) {
+    issues.push("approvalThreshold must be a finite number.");
+  }
+  if (typeof isApproved !== "boolean") {
+    issues.push("isApproved must be a boolean.");
+  }
+  if (!Array.isArray(approvals)) {
+    issues.push("approvals must be an array.");
+  } else if (approvals.some((item) => typeof item !== "string")) {
+    issues.push("approvals must contain only address strings.");
+  }
+
+  if (issues.length > 0) return { ok: false, issues };
+
+  return {
+    ok: true,
+    value: {
+      approvedCount: approvedCount as number,
+      approvalThreshold: approvalThreshold as number,
+      isApproved: isApproved as boolean,
+      approvals: approvals as string[],
+    },
+  };
+}
+
+export async function apiGetApprovalStatus(
+  vaultId: string,
+  milestoneId: string,
+): Promise<ApiMilestoneApprovalStatus> {
+  if (!isApiEnabled()) throw new ApiError("API not configured", 0);
+  const endpoint = `/vaults/${encodeURIComponent(vaultId)}/milestones/${encodeURIComponent(milestoneId)}/approval-status`;
+  const raw = await request<unknown>(endpoint);
+  const parsed = parseApprovalStatus(raw);
+  if (!parsed.ok) {
+    throw invalidResponseError(endpoint, parsed.issues);
+  }
+  return parsed.value;
+}
+
+export interface ApproveMilestoneInput {
+  vaultId: string;
+  milestoneId: string;
+  verifier?: string;
+}
+
+export interface ApproveMilestoneResult {
+  alreadyApproved: boolean;
+}
+
+export async function apiApproveMilestone(
+  input: ApproveMilestoneInput,
+): Promise<ApproveMilestoneResult> {
+  if (!isApiEnabled()) throw new ApiError("API not configured", 0);
+  if (!input.vaultId || !input.milestoneId) {
+    throw new ApiError("Approval is missing API identifiers.", 0);
+  }
+  const endpoint = `/vaults/${encodeURIComponent(input.vaultId)}/milestones/${encodeURIComponent(input.milestoneId)}/approve`;
+  try {
+    await request(endpoint, {
+      method: "POST",
+      body: JSON.stringify({ verifier: input.verifier ?? "" }),
+    });
+    return { alreadyApproved: false };
+  } catch (error) {
+    // A repeated approval is idempotent: treat 409 already-approved as success.
+    if (error instanceof ApiError && error.status === 409) {
+      return { alreadyApproved: true };
+    }
+    throw error;
+  }
+}
+
 export type ValidationDecision = "approve" | "reject";
 
 export interface SubmitValidationInput {

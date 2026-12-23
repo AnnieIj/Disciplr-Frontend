@@ -7,12 +7,11 @@ import {
   type ValidationDecision,
 } from "../services/api";
 import {
-  invalidateValidationHistoryCache,
+  getMilestoneApprovalStatus,
   listPendingValidations,
-  listValidationHistory,
+  submitMilestoneApproval,
   submitValidation,
 } from "../services/vaultService";
-import { getSession, subscribeSession } from "./sessionBoundary";
 import { createSingleFlightRunner, type SingleFlightRunner } from "../utils/singleFlight";
 import { logger } from "../utils/logger";
 import { useToastStore } from "./toastStore";
@@ -137,6 +136,7 @@ export type ValidationDecisionOutcome = {
   error?: string;
   /** True when the decision was undone or cancelled before submission. */
   cancelled?: boolean;
+  info?: string;
 };
 
 /**
@@ -173,6 +173,10 @@ export type PendingDecision = {
 
 export type QueueStatus = 'idle' | 'loading' | 'ready' | 'error';
 
+const ALREADY_APPROVED_MESSAGE = 'You have already approved this milestone.';
+
+type SubmissionResult = { alreadyApproved?: boolean };
+
 type QueueLoadOptions = { force?: boolean };
 
 const QUEUE_LOAD_ERROR_MESSAGE =
@@ -202,6 +206,7 @@ type VerifierStoreType = {
   queueError: string | null;
   historyStatus: HistoryStatus;
   historyError: string | null;
+  approveValidation: (id: string, notes?: string) => void | Promise<void | string>;
   loadQueue: (options?: QueueLoadOptions) => Promise<void>;
   loadHistory: (options?: QueueLoadOptions) => Promise<void>;
 };
@@ -226,12 +231,35 @@ export function getInitialVerifierQueueState(): Pick<
 
 // Mock initial data lives in src/fixtures/validations.ts (imported at top).
 
-const submissionRunners = new Map<string, SingleFlightRunner<[SubmitValidationInput], void>>();
+const submissionRunners = new Map<string, SingleFlightRunner<[SubmitValidationInput], SubmissionResult>>();
 
-function getSubmissionRunner(taskId: string): SingleFlightRunner<[SubmitValidationInput], void> {
+async function submitDecisionInput(input: SubmitValidationInput): Promise<SubmissionResult> {
+  if (input.decision === 'approve') {
+    let threshold = 1;
+    try {
+      const status = await getMilestoneApprovalStatus(input.vaultId, input.milestoneId);
+      threshold = status.approvalThreshold;
+    } catch {
+      // Fall back to the existing single-verifier validate path.
+      threshold = 1;
+    }
+    if (threshold > 1) {
+      const result = await submitMilestoneApproval({
+        vaultId: input.vaultId,
+        milestoneId: input.milestoneId,
+        verifier: input.verifier,
+      });
+      return { alreadyApproved: result.alreadyApproved };
+    }
+  }
+  await submitValidation(input);
+  return {};
+}
+
+function getSubmissionRunner(taskId: string): SingleFlightRunner<[SubmitValidationInput], SubmissionResult> {
   let runner = submissionRunners.get(taskId);
   if (!runner) {
-    runner = createSingleFlightRunner((input: SubmitValidationInput) => submitValidation(input));
+    runner = createSingleFlightRunner((input: SubmitValidationInput) => submitDecisionInput(input));
     submissionRunners.set(taskId, runner);
   }
   return runner;
@@ -391,7 +419,7 @@ export const useVerifierStore = create<VerifierStoreType>((set, get) => {
     const outcomes = await Promise.all(
       entry.tasks.map(async (task): Promise<ValidationDecisionOutcome> => {
         try {
-          await getSubmissionRunner(task.id).run({
+          const result = await getSubmissionRunner(task.id).run({
             id: task.id,
             vaultId: task.vaultId ?? task.id,
             milestoneId: task.milestoneId ?? task.id,
@@ -399,7 +427,11 @@ export const useVerifierStore = create<VerifierStoreType>((set, get) => {
             notes: entry.notes,
             verifier: task.assignedVerifier,
           });
-          return { id: task.id, ok: true };
+          return {
+            id: task.id,
+            ok: true,
+            ...(result?.alreadyApproved ? { info: ALREADY_APPROVED_MESSAGE } : {}),
+          };
         } catch (error) {
           return { id: task.id, ok: false, error: errorMessage(error) };
         }
@@ -457,6 +489,7 @@ export const useVerifierStore = create<VerifierStoreType>((set, get) => {
       },
     }));
   };
+        return outcomes.find((outcome) => outcome.info)?.info;
 
   const scheduleDecision = (
     ids: string[],

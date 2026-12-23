@@ -3,6 +3,9 @@ import { useParams, useNavigate } from 'react-router-dom';
 import Breadcrumb from '../components/Breadcrumb';
 import { Text } from '../components/Text';
 import { useVerifierStore } from '../Zustand/Store';
+import { useOptionalWallet } from '../context/WalletContext';
+import { useApprovalStatus } from '../hooks/useApprovalStatus';
+import { AddressDisplay } from '../components/AddressDisplay';
 import { ConfirmationModal } from '../components/ConfirmationModal';
 import { SafeLink } from '../components/SafeLink';
 import { Skeleton } from '../components/Skeleton';
@@ -110,6 +113,9 @@ export default function ValidationDetail() {
   // lands before the modal has re-rendered/closed.
   const submitLockRef = useRef(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [actionInfo, setActionInfo] = useState<string | null>(null);
+  const wallet = useOptionalWallet();
+  const connectedAddress = wallet?.address ?? null;
 
   // Input validation & boundary handling for vaultId and store state
   const cleanVaultId = typeof vaultId === 'string' ? vaultId.trim() : '';
@@ -127,6 +133,14 @@ export default function ValidationDetail() {
     );
   useDocumentTitle(task?.vaultName ? `${task.vaultName} · Validation` : '');
   const { notes, setNotes, clearDraft } = useNotesDraft(task?.id);
+  const approval = useApprovalStatus(task?.vaultId, task?.milestoneId);
+  const approvalStatus = approval.status;
+  const approvalThreshold = approvalStatus?.approvalThreshold ?? 1;
+  const isMultiApprover = approvalThreshold > 1;
+  const walletAlreadyApproved = Boolean(
+    connectedAddress && approvalStatus?.approvals.includes(connectedAddress),
+  );
+  const approveLocked = walletAlreadyApproved || (isMultiApprover && Boolean(approvalStatus?.isApproved));
 
   // Deduplicate and sanitize criteria strings
   const rawCriteria = Array.isArray(task?.criteria) ? task.criteria : [];
@@ -140,6 +154,7 @@ export default function ValidationDetail() {
   useEffect(() => {
     setCheckedCriteria(new Set());
     setActionError(null);
+    setActionInfo(null);
     setIsSubmitting(false);
   }, [task?.id]);
 
@@ -229,6 +244,10 @@ export default function ValidationDetail() {
       setActionError('Cannot initiate approval: milestone criteria gate is not open.');
       return;
     }
+    if (action === 'approve' && approveLocked) {
+      setActionError('You have already approved this milestone.');
+      return;
+    }
     setActionError(null);
     setConfirmAction(action);
     setIsModalOpen(true);
@@ -243,6 +262,12 @@ export default function ValidationDetail() {
     // Invariant check: Approval requires criteria gate to be open
     if (decision === 'approve' && !gateOpen) {
       setActionError('Validation gate failed: all criteria must be completed prior to approval.');
+      setIsModalOpen(false);
+      return;
+    }
+
+    if (decision === 'approve' && approveLocked) {
+      setActionError('You have already approved this milestone.');
       setIsModalOpen(false);
       return;
     }
@@ -269,8 +294,6 @@ export default function ValidationDetail() {
 
       if (result && typeof (result as Promise<unknown>).then === 'function') {
         setIsModalOpen(false);
-        (result as Promise<unknown>)
-          .then(() => {
             const stillPending =
               typeof useVerifierStore.getState === 'function' &&
               useVerifierStore
@@ -281,7 +304,22 @@ export default function ValidationDetail() {
               setIsSubmitting(false);
               return;
             }
+        (result as Promise<void | string>)
+          .then((outcome) => {
             clearDraft();
+            if (decision === 'approve') {
+              if (typeof loadQueue === 'function') void loadQueue({ force: true });
+              void approval.refresh();
+              const info = typeof outcome === 'string' && outcome.trim() ? outcome : null;
+              if (info) {
+                setActionInfo(info);
+                return;
+              }
+              if (isMultiApprover) {
+                // Stay on the page to show the updated approval progress.
+                return;
+              }
+            }
             navigate('/verifier/queue');
           })
           .catch((err) => {
@@ -366,6 +404,28 @@ export default function ValidationDetail() {
             onClick={() => setActionError(null)}
             className="ml-4 font-bold text-xs underline cursor-pointer"
             aria-label="Dismiss error"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {actionInfo && (
+        <div
+          role="status"
+          className="p-4 rounded-lg flex items-center justify-between text-sm font-medium"
+          style={{
+            background: 'var(--accent-transparent, rgba(59, 130, 246, 0.1))',
+            color: 'var(--accent, #3b82f6)',
+            border: '1px solid var(--accent, #3b82f6)',
+          }}
+        >
+          <span>{actionInfo}</span>
+          <button
+            type="button"
+            onClick={() => setActionInfo(null)}
+            className="ml-4 font-bold text-xs underline cursor-pointer"
+            aria-label="Dismiss notice"
           >
             Dismiss
           </button>
@@ -465,6 +525,53 @@ export default function ValidationDetail() {
           <section className="p-6 border rounded-lg shadow-sm flex flex-col h-full" style={{ background: 'var(--bg)', borderColor: 'var(--border)' }}>
             <Text role="display" as="h2" className="mb-4">Verification Actions</Text>
 
+            {approvalStatus && approvalThreshold > 1 && (
+              <div className="mb-6 flex flex-col gap-2" data-testid="approval-progress">
+                <div className="flex items-center justify-between gap-2 text-sm">
+                  <Text role="body" as="span" className="font-medium">
+                    Approvals
+                  </Text>
+                  <Text role="body" as="span">
+                    {approvalStatus.approvedCount} of {approvalStatus.approvalThreshold} approvals
+                  </Text>
+                </div>
+                <div
+                  role="progressbar"
+                  aria-label="Approval progress"
+                  aria-valuemin={0}
+                  aria-valuenow={approvalStatus.approvedCount}
+                  aria-valuemax={approvalStatus.approvalThreshold}
+                  className="w-full h-2 rounded overflow-hidden"
+                  style={{ background: 'var(--surface-raised)' }}
+                >
+                  <div
+                    style={{
+                      width: `${Math.min(100, Math.max(0, (approvalStatus.approvedCount / approvalStatus.approvalThreshold) * 100))}%`,
+                      height: '100%',
+                      background: 'var(--accent)',
+                    }}
+                  />
+                </div>
+                {approvalStatus.approvals.length > 0 && (
+                  <div className="flex flex-col gap-1">
+                    <Text role="caption" as="span" className="text-sm" style={{ color: 'var(--muted)' }}>
+                      Approved by
+                    </Text>
+                    <div className="flex flex-wrap gap-2">
+                      {approvalStatus.approvals.map((approver) => (
+                        <AddressDisplay key={approver} address={approver} />
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {walletAlreadyApproved && (
+                  <Text role="body" as="p" className="text-sm" style={{ color: 'var(--muted)' }}>
+                    You have already approved this milestone.
+                  </Text>
+                )}
+              </div>
+            )}
+
             {sanitizedCriteria.length > 0 && (
               <fieldset className="mb-6 flex flex-col gap-2">
                 <legend className="font-medium text-sm mb-2">
@@ -507,14 +614,15 @@ export default function ValidationDetail() {
             <div className="flex flex-col gap-3 mt-auto">
               <button
                 onClick={() => handleOpenModal('approve')}
-                disabled={!gateOpen || isSubmitting}
-                aria-disabled={!gateOpen || isSubmitting}
+                disabled={!gateOpen || isSubmitting || approveLocked}
+                aria-disabled={!gateOpen || isSubmitting || approveLocked}
                 className="w-full py-3 font-bold rounded transition disabled:opacity-50 disabled:cursor-not-allowed"
                 style={{
                   background: gateOpen ? 'var(--success)' : 'var(--surface-raised)',
                   color: gateOpen ? 'var(--success-fg)' : 'var(--muted)',
-                  cursor: gateOpen && !isSubmitting ? 'pointer' : 'not-allowed',
-                  opacity: gateOpen && !isSubmitting ? 1 : 0.5,
+                  background: gateOpen && !approveLocked ? 'var(--success)' : 'var(--muted)',
+                  cursor: gateOpen && !isSubmitting && !approveLocked ? 'pointer' : 'not-allowed',
+                  opacity: gateOpen && !isSubmitting && !approveLocked ? 1 : 0.5,
                 }}
               >
                 {isSubmitting && confirmAction === 'approve' ? 'Approving…' : 'Approve Milestone'}
