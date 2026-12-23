@@ -144,6 +144,38 @@
   margin-left: 0.75rem;
 }
 
+.analytics-server-export {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.analytics-server-export--failed {
+  color: var(--danger);
+}
+
+.analytics-server-export--ready {
+  color: var(--success);
+}
+
+.analytics-server-export-progress {
+  width: 7rem;
+  accent-color: var(--accent);
+}
+
+.analytics-server-export-cancel {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  font: inherit;
+}
+
 .analytics-page .analytics-input.is-active {
   border-color: var(--accent);
 }
@@ -190,12 +222,6 @@
 
 .bench-grid--goals {
   gap: 1.5rem;
-}
-
-.bench-grid--team {
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 1.25rem;
-  position: relative;
 }
 
 /* ── KPI cards ─────────────────────────────────────────────────────────── */
@@ -496,91 +522,7 @@
   font-size: 0.82rem;
 }
 
-/* ── Enterprise / team analytics ───────────────────────────────────────── */
-
-.enterprise-badge {
-  font-size: 0.7rem;
-  background: var(--warning-text);
-  color: var(--bg);
-  padding: 0.15rem 0.5rem;
-  border-radius: 999px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  vertical-align: middle;
-}
-
-.enterprise-banner {
-  background: var(--accent-transparent);
-  border: 1px solid var(--color-chart-categorical-3);
-  border-radius: var(--radius);
-  padding: 1.25rem 1.5rem;
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  margin-bottom: 1.25rem;
-  flex-wrap: wrap;
-}
-
-.enterprise-crown {
-  flex-shrink: 0;
-}
-
-.enterprise-body {
-  flex: 1;
-}
-
-.enterprise-banner-title {
-  font-weight: 700;
-  font-size: 0.95rem;
-  margin-bottom: 0.2rem;
-}
-
-.enterprise-banner-text {
-  color: var(--muted);
-  font-size: 0.82rem;
-}
-
-.enterprise-upgrade-btn {
-  background: var(--warning-text);
-  color: var(--bg);
-  border: none;
-  padding: 0.55rem 1.25rem;
-  border-radius: 999px;
-  font-weight: 700;
-  font-size: 0.85rem;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-
-.enterprise-lock-overlay {
-  position: absolute;
-  inset: 0;
-  z-index: 10;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  backdrop-filter: blur(4px);
-  border-radius: var(--radius);
-}
-
-.enterprise-lock {
-  text-align: center;
-}
-
-.enterprise-lock-icon {
-  margin-bottom: 0.5rem;
-}
-
-.enterprise-lock-title {
-  font-weight: 700;
-  font-size: 0.95rem;
-}
-
-.enterprise-lock-text {
-  color: var(--muted);
-  font-size: 0.8rem;
-  margin-top: 0.2rem;
-}
+/* ── Team analytics ────────────────────────────────────────────────────── */
 
 .member-head {
   display: flex;
@@ -589,9 +531,38 @@
   margin-bottom: 1rem;
 }
 
-.member-head-label {
+.member-head .analytics-chart-title {
+  margin: 0;
+}
+
+.analytics-team-summary {
+  margin-bottom: 1.25rem;
+}
+
+.analytics-team-metric-label {
   color: var(--muted);
-  font-size: 0.82rem;
+  font-size: 0.78rem;
+  margin-bottom: 0.5rem;
+}
+
+.analytics-team-metric-value {
+  font-size: 1.15rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.analytics-team-details {
+  align-items: start;
+}
+
+.analytics-team-empty {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.analytics-inline-alert {
+  color: var(--danger);
+  margin-bottom: 1rem;
 }
 
 .member-row {

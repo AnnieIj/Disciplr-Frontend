@@ -18,9 +18,50 @@ export interface CreateVaultFormValues {
   failureAddress: string;   // Stellar public key
 }
 
+// Typed validation issue returned by all validators (no user-facing English strings).
+export interface ValidationIssue {
+  code: ValidationCode;
+  params?: Record<string, string | number>;
+}
+
 // Each key is optional; a missing key means the field passed validation.
-export type CreateVaultErrors = Partial<Record<keyof CreateVaultFormValues, string>>;
+export type CreateVaultErrors = Partial<Record<Exclude<keyof CreateVaultFormValues, "milestones">, ValidationIssue>> & {
+  milestones?: CreateVaultMilestoneErrors;
+};
 ```
+
+### Validation Codes
+
+Every validation code maps to `createVault.validation.<code>` in `src/i18n/en.ts` and `src/i18n/es.ts`, and is translated in the UI via `useValidationMessage()` (`src/hooks/useValidationMessage.ts`).
+
+| Code | Params | Trigger |
+|---|---|---|
+| `name.required` | — | Vault name is empty after trimming |
+| `name.controlCharacters` | — | Vault name contains ASCII/C1 control characters |
+| `name.length` | `{ min, max }` | Vault name length outside `[VAULT_NAME_MIN, VAULT_NAME_MAX]` (3–80) |
+| `amount.invalid` | — | Amount is not a positive USDC value with up to 7 decimal places |
+| `deadline.inPast` | — | Deadline is empty, unparseable, or not strictly in the future |
+| `address.invalid` | — | Address is not a valid Stellar StrKey (G or C) with valid CRC16 checksum |
+| `address.contractNotSupported` | — | Contract address (`C...`) used where only account addresses (`G...`) are supported |
+| `failureAddress.sameAsSuccess` | — | Failure destination equals success destination |
+| `verifier.required` | — | Verifier address is empty after trimming |
+| `verifier.isCreator` | — | Verifier address equals the connected creator address |
+| `verifier.sameAsSuccess` | — | Verifier address equals success destination |
+| `verifier.sameAsFailure` | — | Verifier address equals failure destination |
+| `milestones.required` | — | Milestones array is missing or empty |
+| `milestone.title.required` | — | Milestone title is empty after trimming |
+| `milestone.title.unique` | — | Two or more milestones share the same title (case-insensitive) |
+| `milestone.title.tooLong` | `{ max }` | Milestone title exceeds `MILESTONE_TITLE_MAX` (100) |
+| `milestone.criteria.required` | — | Milestone criteria is empty after trimming |
+| `milestone.criteria.tooLong` | `{ max }` | Milestone criteria exceeds `MILESTONE_CRITERIA_MAX` (500) |
+
+### Evidence File Signature Codes
+
+`src/utils/fileSignature.ts` returns `{ valid: false, errorCode: 'signatureMismatch' }` (no user-facing English string). `EvidenceUpload.tsx` translates all evidence errors via `createVault.evidence.error.*`:
+- `createVault.evidence.error.invalidType` (`{ types }`)
+- `createVault.evidence.error.tooLarge` (`{ fileMb, limitMb }`)
+- `createVault.evidence.error.signatureMismatch`
+- `createVault.evidence.error.multipleFiles`
 
 ---
 

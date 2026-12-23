@@ -1,5 +1,4 @@
 import { en } from './en';
-import { es } from './es';
 import type {
   Locale,
   MessageKey,
@@ -7,10 +6,58 @@ import type {
   TranslationParams,
 } from './types';
 
-export const CATALOGS: Record<Locale, PartialMessageCatalog> = {
+export type LoadedCatalogs = Partial<Record<Locale, PartialMessageCatalog>>;
+
+export type CatalogLoader = (locale: Locale) => Promise<PartialMessageCatalog>;
+
+/**
+ * Statically bundled catalogs. Only English (`en`) is included in the initial
+ * bundle; other locales are loaded on demand via `loadCatalog`.
+ */
+export const CATALOGS: LoadedCatalogs = {
   en,
-  es,
 };
+
+const CATALOG_LOADERS: Record<Locale, () => Promise<PartialMessageCatalog>> = {
+  en: () => Promise.resolve(en),
+  es: () => import('./es').then((mod) => mod.es),
+};
+
+const catalogPromiseCache = new Map<Locale, Promise<PartialMessageCatalog>>();
+
+/**
+ * Dynamically load the message catalog for the given locale.
+ * In-flight and resolved loads are cached per locale; rejected loads are
+ * evicted so subsequent attempts can retry.
+ */
+export function loadCatalog(locale: Locale): Promise<PartialMessageCatalog> {
+  if (locale === 'en') {
+    return Promise.resolve(en);
+  }
+
+  const cached = catalogPromiseCache.get(locale);
+  if (cached) {
+    return cached;
+  }
+
+  const loader = CATALOG_LOADERS[locale];
+  if (!loader) {
+    return Promise.reject(new Error(`Unsupported locale: "${String(locale)}"`));
+  }
+
+  const promise = loader().catch((error: unknown) => {
+    catalogPromiseCache.delete(locale);
+    throw error;
+  });
+
+  catalogPromiseCache.set(locale, promise);
+  return promise;
+}
+
+/** Reset the cached catalog load promises (intended for tests). */
+export function resetCatalogLoaderCache(): void {
+  catalogPromiseCache.clear();
+}
 
 const warnedMissingKeys = new Set<string>();
 
@@ -57,13 +104,13 @@ export function translate(
   locale: Locale,
   key: MessageKey,
   params?: TranslationParams,
-  catalogs: Record<Locale, PartialMessageCatalog> = CATALOGS,
+  catalogs: LoadedCatalogs = CATALOGS,
 ): string {
   const catalog = catalogs[locale];
   let template = catalog?.[key];
 
   if (template === undefined) {
-    if (locale !== 'en' && import.meta.env.DEV) {
+    if (catalog && locale !== 'en' && import.meta.env.DEV) {
       const warnKey = `${locale}:${key}`;
       if (!warnedMissingKeys.has(warnKey)) {
         warnedMissingKeys.add(warnKey);

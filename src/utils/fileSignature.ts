@@ -11,7 +11,8 @@ export type SupportedEvidenceMime =
 export const HEADER_READ_BYTES = 16;
 export const TEXT_READ_BYTES = 4096;
 export const MIN_BINARY_HEADER_BYTES = 4;
-export const FILE_SIGNATURE_MISMATCH_ERROR = "File content doesn't match its type";
+export const FILE_SIGNATURE_MISMATCH_CODE = 'signatureMismatch' as const;
+export type FileSignatureErrorCode = typeof FILE_SIGNATURE_MISMATCH_CODE;
 
 export const MIME_EXTENSION_MAP: Record<SupportedEvidenceMime, readonly string[]> = {
   'image/jpeg': ['.jpg', '.jpeg'],
@@ -26,7 +27,7 @@ export const MIME_EXTENSION_MAP: Record<SupportedEvidenceMime, readonly string[]
 
 export interface FileSignatureResult {
   valid: boolean;
-  error?: string;
+  errorCode?: FileSignatureErrorCode;
 }
 
 export function getFileExtension(fileName: string): string {
@@ -161,31 +162,31 @@ export function isValidPlainTextBytes(bytes: Uint8Array): boolean {
 
 export async function validateFileSignature(file: File): Promise<FileSignatureResult> {
   if (!file || file.size <= 0) {
-    return { valid: false, error: FILE_SIGNATURE_MISMATCH_ERROR };
+    return { valid: false, errorCode: FILE_SIGNATURE_MISMATCH_CODE };
   }
 
   const mime = file.type.toLowerCase() as SupportedEvidenceMime;
   const expectedExtensions = MIME_EXTENSION_MAP[mime];
   if (!expectedExtensions) {
-    return { valid: false, error: FILE_SIGNATURE_MISMATCH_ERROR };
+    return { valid: false, errorCode: FILE_SIGNATURE_MISMATCH_CODE };
   }
 
   const extension = getFileExtension(file.name);
   if (!expectedExtensions.includes(extension)) {
-    return { valid: false, error: FILE_SIGNATURE_MISMATCH_ERROR };
+    return { valid: false, errorCode: FILE_SIGNATURE_MISMATCH_CODE };
   }
 
   if (mime === 'text/plain') {
     const textBytes = await readBoundedSlice(file, TEXT_READ_BYTES);
     if (!isValidPlainTextBytes(textBytes)) {
-      return { valid: false, error: FILE_SIGNATURE_MISMATCH_ERROR };
+      return { valid: false, errorCode: FILE_SIGNATURE_MISMATCH_CODE };
     }
     return { valid: true };
   }
 
   const headerBytes = await readBoundedSlice(file, HEADER_READ_BYTES);
   if (!matchesBinarySignature(headerBytes, mime)) {
-    return { valid: false, error: FILE_SIGNATURE_MISMATCH_ERROR };
+    return { valid: false, errorCode: FILE_SIGNATURE_MISMATCH_CODE };
   }
 
   return { valid: true };

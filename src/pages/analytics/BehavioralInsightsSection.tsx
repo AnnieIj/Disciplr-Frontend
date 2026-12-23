@@ -1,6 +1,8 @@
 import { useMemo } from 'react'
 import { AlertTriangle, Award, Flame, TrendingUp } from 'lucide-react'
 import type { AnalyticsSeriesColors } from '../analyticsTheme'
+import { useT } from '../../i18n'
+import { formatPercent } from '../../utils/format'
 import { Card, SectionTitle } from './AnalyticsPrimitives'
 
 export function BehavioralInsightsSection({
@@ -10,6 +12,7 @@ export function BehavioralInsightsSection({
   chartData: { name: string; success: number }[]
   seriesColors: AnalyticsSeriesColors
 }) {
+  const t = useT()
   const bestPeriod = useMemo(() => {
     if (!chartData.length) return null
     return chartData.reduce((best, current) => (current.success > best.success ? current : best))
@@ -29,13 +32,13 @@ export function BehavioralInsightsSection({
 
   return (
     <div className="analytics-section">
-      <SectionTitle>Behavioral Insights</SectionTitle>
+      <SectionTitle>{t('analytics.behavioral.title')}</SectionTitle>
       <div className="insights-grid">
         <Card className="analytics-card--center">
           <Flame size={26} color={seriesColors.warning} className="insight-icon" />
           <div className="insight-value insight-value--lg an-text-warning">{currentStreak}</div>
-          <div className="insight-title">Current Streak</div>
-          <div className="insight-caption">consecutive successes 🔥</div>
+          <div className="insight-title">{t('analytics.behavioral.currentStreak')}</div>
+          <div className="insight-caption">{t('analytics.behavioral.currentStreakCaption')}</div>
         </Card>
 
         <Card className="analytics-card--center">
@@ -43,24 +46,30 @@ export function BehavioralInsightsSection({
           <div className="insight-value insight-value--md an-text-success">
             {bestPeriod?.name ?? '—'}
           </div>
-          <div className="insight-title">Best Period</div>
+          <div className="insight-title">{t('analytics.behavioral.bestPeriod')}</div>
           <div className="insight-caption">
-            {bestPeriod ? `${bestPeriod.success}% success rate` : 'No data yet'}
+            {bestPeriod
+              ? t('analytics.behavioral.bestPeriodRate', {
+                  rate: formatPercent(bestPeriod.success),
+                })
+              : t('analytics.behavioral.noData')}
           </div>
         </Card>
 
         <Card className="analytics-card--center">
           <AlertTriangle size={26} color={seriesColors.failed} className="insight-icon" />
-          <div className="insight-value insight-value--md an-text-failed">Q1</div>
-          <div className="insight-title">Needs Work</div>
-          <div className="insight-caption">3 failed vaults Jan–Mar</div>
+          <div className="insight-value insight-value--md an-text-failed">
+            {t('analytics.behavioral.quarterQ1')}
+          </div>
+          <div className="insight-title">{t('analytics.behavioral.needsWork')}</div>
+          <div className="insight-caption">{t('analytics.behavioral.needsWorkCaption')}</div>
         </Card>
 
         <Card className="analytics-card--center">
           <Award size={26} color={seriesColors.success} className="insight-icon" />
           <div className="insight-value insight-value--lg an-text-success">82</div>
-          <div className="insight-title">Accountability Score</div>
-          <div className="insight-caption">out of 100 · Top 15%</div>
+          <div className="insight-title">{t('analytics.behavioral.score')}</div>
+          <div className="insight-caption">{t('analytics.behavioral.scoreCaption')}</div>
         </Card>
       </div>
     </div>

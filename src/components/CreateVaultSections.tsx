@@ -1,6 +1,8 @@
 import type { RefObject } from "react";
 import { Field } from "./Field";
 import { Text } from "./Text";
+import { useT } from "../i18n";
+import { useValidationMessage } from "../hooks/useValidationMessage";
 import {
   DEADLINE_PRESETS,
   getPresetLabel,
@@ -10,6 +12,7 @@ import { formatUsdcInput, parseUsdcInput } from "../utils/usdcInput";
 import type {
   CreateVaultErrors,
   CreateVaultMilestoneInput,
+  ValidationIssue,
 } from "../utils/vaultValidation";
 import "./CreateVaultSections.css";
 
@@ -19,17 +22,25 @@ export interface MilestoneFormRow extends CreateVaultMilestoneInput {
 
 interface AmountDeadlineSectionProps {
   amount: string;
-  amountError?: string;
+  amountError?: ValidationIssue | string;
   amountRef: RefObject<HTMLInputElement>;
   balance?: string | null;
   amountExceedsBalance: boolean;
   deadline: string;
-  deadlineError?: string;
+  deadlineError?: ValidationIssue | string;
   deadlineRef: RefObject<HTMLInputElement>;
   selectedPreset: DeadlinePreset | null;
   onAmountChange: (value: string) => void;
   onDeadlineChange: (value: string) => void;
   onPresetSelect: (preset: DeadlinePreset) => void;
+}
+
+function resolveError(
+  error: ValidationIssue | string | undefined,
+  formatIssue: (issue?: ValidationIssue) => string | undefined,
+): string | undefined {
+  if (!error) return undefined;
+  return typeof error === "string" ? error : formatIssue(error);
 }
 
 export function AmountDeadlineSection({
@@ -46,22 +57,27 @@ export function AmountDeadlineSection({
   onDeadlineChange,
   onPresetSelect,
 }: AmountDeadlineSectionProps) {
+  const t = useT();
+  const formatIssue = useValidationMessage();
+
   return (
     <div className="create-vault-section">
       <Field
         ref={amountRef}
         id="create-vault-amount"
-        label="Amount (USDC)"
+        label={t("createVault.sections.amountLabel")}
         type="text"
         value={formatUsdcInput(amount)}
         onChange={(event) => onAmountChange(parseUsdcInput(event.target.value))}
         placeholder="1000"
-        error={amountError}
+        error={resolveError(amountError, formatIssue)}
         required
       />
       {amountExceedsBalance && (
         <p role="status" className="create-vault-warning">
-          Amount exceeds your available USDC balance ({balance}).
+          {t("createVault.sections.amountExceedsBalance", {
+            balance: balance ?? "",
+          })}
         </p>
       )}
       <div className="create-vault-presets">
@@ -81,11 +97,11 @@ export function AmountDeadlineSection({
       <Field
         ref={deadlineRef}
         id="create-vault-deadline"
-        label="Deadline (ISO date)"
+        label={t("createVault.sections.deadlineLabel")}
         type="datetime-local"
         value={deadline}
         onChange={(event) => onDeadlineChange(event.target.value)}
-        error={deadlineError}
+        error={resolveError(deadlineError, formatIssue)}
         required
       />
     </div>
@@ -111,28 +127,31 @@ export function DestinationsSection({
   onSuccessAddressChange,
   onFailureAddressChange,
 }: DestinationsSectionProps) {
+  const t = useT();
+  const formatIssue = useValidationMessage();
+
   return (
     <div className="create-vault-section">
       <Field
         ref={successAddressRef}
         id="create-vault-success-address"
-        label="Success destination (Stellar address)"
+        label={t("createVault.sections.successAddressLabel")}
         type="text"
         value={successAddress}
         onChange={(event) => onSuccessAddressChange(event.target.value)}
         placeholder="G..."
-        error={errors.successAddress}
+        error={formatIssue(errors.successAddress)}
         required
       />
       <Field
         ref={failureAddressRef}
         id="create-vault-failure-address"
-        label="Failure destination (Stellar address)"
+        label={t("createVault.sections.failureAddressLabel")}
         type="text"
         value={failureAddress}
         onChange={(event) => onFailureAddressChange(event.target.value)}
         placeholder="G..."
-        error={errors.failureAddress}
+        error={formatIssue(errors.failureAddress)}
         required
       />
     </div>
@@ -142,7 +161,7 @@ export function DestinationsSection({
 interface VerifierSectionProps {
   verifierAddress: string;
   verifierAddressRef: RefObject<HTMLInputElement>;
-  error?: string;
+  error?: ValidationIssue | string;
   onChange: (value: string) => void;
 }
 
@@ -152,17 +171,20 @@ export function VerifierSection({
   error,
   onChange,
 }: VerifierSectionProps) {
+  const t = useT();
+  const formatIssue = useValidationMessage();
+
   return (
     <div className="create-vault-section">
       <Field
         ref={verifierAddressRef}
         id="create-vault-verifier-address"
-        label="Verifier address"
+        label={t("createVault.sections.verifierAddressLabel")}
         type="text"
         value={verifierAddress}
         onChange={(event) => onChange(event.target.value)}
         placeholder="G..."
-        error={error}
+        error={resolveError(error, formatIssue)}
         required
       />
     </div>
@@ -190,19 +212,22 @@ export function MilestonesSection({
   onRemove,
   onAdd,
 }: MilestonesSectionProps) {
+  const t = useT();
+  const formatIssue = useValidationMessage();
+
   return (
     <section className="create-vault-milestones" aria-labelledby="create-vault-milestones-heading">
       <div>
         <Text role="body" as="h2" id="create-vault-milestones-heading">
-          Milestones
+          {t("createVault.sections.milestonesHeading")}
         </Text>
         <Text role="caption" as="p" className="create-vault-muted">
-          Add each delivery checkpoint with clear validation criteria.
+          {t("createVault.sections.milestonesDescription")}
         </Text>
       </div>
       {errors?.form && (
         <Text role="caption" as="p" id="create-vault-milestones-error" className="create-vault-error">
-          {errors.form}
+          {formatIssue(errors.form)}
         </Text>
       )}
       <div className="create-vault-milestone-list">
@@ -210,22 +235,25 @@ export function MilestonesSection({
           const rowErrors = errors?.rows?.[index];
           const canMoveUp = index > 0;
           const canMoveDown = index < milestones.length - 1;
+          const milestoneNumber = index + 1;
           return (
             <fieldset key={milestone.id} className="create-vault-milestone">
               <legend>
-                <Text role="caption" as="span">Milestone {index + 1}</Text>
+                <Text role="caption" as="span">
+                  {t("createVault.sections.milestoneLegend", { index: milestoneNumber })}
+                </Text>
               </legend>
               <Field
                 ref={(node) => {
                   titleRefs.current[milestone.id] = node;
                 }}
                 id={`create-vault-milestone-${index}-title`}
-                label={`Milestone ${index + 1} title`}
+                label={t("createVault.sections.milestoneTitleLabel", { index: milestoneNumber })}
                 type="text"
                 value={milestone.title}
                 onChange={(event) => onUpdate(milestone.id, "title", event.target.value)}
-                placeholder="Design approved"
-                error={rowErrors?.title}
+                placeholder={t("createVault.sections.milestoneTitlePlaceholder")}
+                error={formatIssue(rowErrors?.title)}
                 required
               />
               <Field
@@ -233,23 +261,28 @@ export function MilestonesSection({
                   criteriaRefs.current[milestone.id] = node;
                 }}
                 id={`create-vault-milestone-${index}-criteria`}
-                label={`Milestone ${index + 1} criteria`}
+                label={t("createVault.sections.milestoneCriteriaLabel", { index: milestoneNumber })}
                 type="text"
                 value={milestone.criteria}
                 onChange={(event) => onUpdate(milestone.id, "criteria", event.target.value)}
-                placeholder="Signed approval from the verifier"
-                error={rowErrors?.criteria}
+                placeholder={t("createVault.sections.milestoneCriteriaPlaceholder")}
+                error={formatIssue(rowErrors?.criteria)}
                 required
               />
               <div className="create-vault-milestone-actions">
                 <button type="button" onClick={() => onMove(milestone.id, "up")} disabled={!canMoveUp}>
-                  Move up
+                  {t("createVault.sections.moveUp")}
                 </button>
                 <button type="button" onClick={() => onMove(milestone.id, "down")} disabled={!canMoveDown}>
-                  Move down
+                  {t("createVault.sections.moveDown")}
                 </button>
-                <button type="button" className="create-vault-remove" onClick={() => onRemove(milestone.id)} aria-label={`Remove milestone ${index + 1}`}>
-                  Remove
+                <button
+                  type="button"
+                  className="create-vault-remove"
+                  onClick={() => onRemove(milestone.id)}
+                  aria-label={t("createVault.sections.removeMilestoneAria", { index: milestoneNumber })}
+                >
+                  {t("createVault.sections.remove")}
                 </button>
               </div>
             </fieldset>
@@ -257,7 +290,7 @@ export function MilestonesSection({
         })}
       </div>
       <button type="button" className="create-vault-add-milestone" onClick={onAdd}>
-        Add milestone
+        {t("createVault.sections.addMilestone")}
       </button>
     </section>
   );

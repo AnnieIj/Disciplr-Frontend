@@ -50,6 +50,24 @@
   word-break: break-word;
 }
 
+.toast__action {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 0.15rem 0.5rem;
+  background: transparent;
+  border: var(--border-width-1, 1px) solid currentColor;
+  border-radius: var(--radius-sm, 0.25rem);
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+}
+
+.toast__action:focus-visible {
+  outline: var(--focus-ring-width, 2px) solid currentColor;
+  outline-offset: var(--focus-ring-offset, 2px);
+}
+
 .toast__dismiss {
   flex-shrink: 0;
   margin: 0;

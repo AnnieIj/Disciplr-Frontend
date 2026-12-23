@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
+import { LocaleProvider } from '../../i18n'
 import HelpArticle from '../HelpArticle'
 
 describe('HelpArticle Page', () => {
@@ -77,5 +78,33 @@ describe('HelpArticle Page', () => {
 
     await user.click(firstLink!)
     expect(focusSpy).toHaveBeenCalled()
+  })
+
+  it('does not show English-only note under en locale', () => {
+    render(
+      <LocaleProvider initialLocale="en">
+        <MemoryRouter initialEntries={['/help/articles/how-verification-works']}>
+          <Routes>
+            <Route path="/help/articles/:slug" element={<HelpArticle />} />
+          </Routes>
+        </MemoryRouter>
+      </LocaleProvider>,
+    )
+    expect(screen.queryByRole('note')).not.toBeInTheDocument()
+  })
+
+  it('renders Spanish TOC heading and English-only note under es locale', () => {
+    sessionStorage.clear()
+    render(
+      <LocaleProvider initialLocale="es">
+        <MemoryRouter initialEntries={['/help/articles/how-verification-works']}>
+          <Routes>
+            <Route path="/help/articles/:slug" element={<HelpArticle />} />
+          </Routes>
+        </MemoryRouter>
+      </LocaleProvider>,
+    )
+    expect(screen.getByRole('navigation', { name: /en esta página/i })).toBeInTheDocument()
+    expect(screen.getByRole('note')).toHaveTextContent(/solo está disponible en inglés/i)
   })
 })

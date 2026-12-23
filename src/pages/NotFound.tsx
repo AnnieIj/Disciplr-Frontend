@@ -4,10 +4,35 @@ import { Text } from '../components/Text'
 import { AlertCircle, Home, ArrowLeft } from 'lucide-react'
 import { ROUTE_TITLES } from '../routes/titles'
 import { suggestRoutes } from '../utils/suggestRoutes'
+import { useT, type MessageKey } from '../i18n'
+
+const ROUTE_TITLE_KEYS: Record<string, MessageKey> = {
+  '/': 'nav.home',
+  '/dashboard': 'nav.dashboard',
+  '/vaults': 'nav.vaults',
+  '/vaults/create': 'nav.createVault',
+  '/transactions': 'nav.transactions',
+  '/docs': 'nav.docs',
+  '/verifier': 'nav.verifier',
+  '/verifier/queue': 'notFound.route.verifierQueue',
+  '/verifier/history': 'notFound.route.verifierHistory',
+  '/help': 'nav.help',
+  '/help/search': 'notFound.route.helpSearch',
+  '/analytics': 'nav.analytics',
+  '/notifications': 'notFound.route.notifications',
+  '/notifications/settings': 'notFound.route.notificationSettings',
+}
 
 export default function NotFound() {
+  const t = useT()
   const { pathname } = useLocation()
-  const suggestions = useMemo(() => suggestRoutes(pathname, ROUTE_TITLES), [pathname])
+  const suggestions = useMemo(() => {
+    const localizedRoutes = ROUTE_TITLES.map((route) => {
+      const key = ROUTE_TITLE_KEYS[route.path]
+      return { path: route.path, title: key ? t(key) : route.title }
+    })
+    return suggestRoutes(pathname, localizedRoutes)
+  }, [pathname, t])
 
   return (
     <div
@@ -59,7 +84,7 @@ export default function NotFound() {
           color: 'var(--text)',
         }}
       >
-        Page Not Found
+        {t('notFound.title')}
       </Text>
 
       <Text
@@ -71,7 +96,7 @@ export default function NotFound() {
           maxWidth: '480px',
         }}
       >
-        The page you're looking for doesn't exist or has been moved. Let's get you back on track.
+        {t('notFound.body')}
       </Text>
 
       {/* Closest known routes, derived from the requested path */}
@@ -88,10 +113,10 @@ export default function NotFound() {
               fontWeight: 600,
             }}
           >
-            Did you mean
+            {t('notFound.didYouMean')}
           </Text>
           <ul
-            aria-label="Suggested pages"
+            aria-label={t('notFound.suggestedPagesAria')}
             style={{
               listStyle: 'none',
               padding: 0,
@@ -144,7 +169,7 @@ export default function NotFound() {
           className="notfound-action notfound-action--primary"
         >
           <Home size={18} />
-          Go to Home
+          {t('notFound.goHome')}
         </Link>
 
         <button
@@ -152,7 +177,7 @@ export default function NotFound() {
           className="notfound-action notfound-action--secondary"
         >
           <ArrowLeft size={18} />
-          Go Back
+          {t('notFound.goBack')}
         </button>
       </div>
 
@@ -175,7 +200,7 @@ export default function NotFound() {
             fontWeight: 600,
           }}
         >
-          Popular Pages
+          {t('notFound.popularPages')}
         </Text>
         <div
           style={{
@@ -193,7 +218,7 @@ export default function NotFound() {
               fontSize: 'var(--font-size-body)',
             }}
           >
-            Dashboard
+            {t('nav.dashboard')}
           </Link>
           <Link
             to="/vaults"
@@ -203,7 +228,7 @@ export default function NotFound() {
               fontSize: 'var(--font-size-body)',
             }}
           >
-            Vaults
+            {t('nav.vaults')}
           </Link>
           <Link
             to="/verifier"
@@ -213,7 +238,7 @@ export default function NotFound() {
               fontSize: 'var(--font-size-body)',
             }}
           >
-            Verifier
+            {t('nav.verifier')}
           </Link>
         </div>
       </div>

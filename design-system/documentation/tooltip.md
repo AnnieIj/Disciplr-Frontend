@@ -25,6 +25,20 @@ This guarantees that tooltips:
 2. Never bleed through or obstruct higher-priority overlay surfaces (sliding drawers, modal dialogs, and toast viewports).
 3. Update automatically if the design system token scale is adjusted in `design-system/tokens/z-index.json`.
 
+## Colour & Shadow Tokens
+
+The bubble's visual appearance is driven entirely by semantic tokens — no hard-coded colours or literal shadow values remain in the component.
+
+| Token | CSS Variable | Source | Role |
+| :--- | :--- | :--- | :--- |
+| Surface inverse | `--surface-inverse` | `semantic.css` → `--color-neutral-800` (light) / `--color-neutral-800` (dark) | Bubble background |
+| Text inverse | `--text-inverse` | `semantic.css` → `--color-neutral-50` | Bubble text colour |
+| Tooltip shadow | `--shadow-tooltip` | `semantic.css` → `--shadow-level-3` | Bubble drop shadow |
+
+`--shadow-tooltip` is a semantic alias for `--shadow-level-3` (defined in `tokens.generated.css`), which is the design system's "medium shadow for dropdowns and popovers" level. Its dark-mode value uses higher-opacity values (`rgba(0,0,0,0.5)` / `rgba(0,0,0,0.3)`) so the shadow remains visible on dark surfaces.
+
+To redefine the tooltip shadow independently from `--shadow-level-3`, override `--shadow-tooltip` in the relevant theme block of `src/styles/semantic.css`.
+
 ## Accessibility (a11y) Invariants
 
 The `Tooltip` component enforces the following accessibility standards:

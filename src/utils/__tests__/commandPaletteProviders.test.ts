@@ -2,9 +2,11 @@ import { describe, expect, it, vi } from "vitest";
 import type { Vault } from "../../types/vault";
 import {
   getActionCommands,
+  getHelpCommands,
   getNavigationCommands,
   getVaultCommands,
 } from "../commandPaletteProviders";
+import { articles } from "../../help/articles";
 
 const vault: Vault = {
   id: "alpha-1",
@@ -48,5 +50,26 @@ describe("command palette providers", () => {
         group: "Vaults",
       }),
     ]);
+  });
+
+  it("returns no help items for queries shorter than 2 characters", () => {
+    expect(getHelpCommands("", articles)).toEqual([]);
+    expect(getHelpCommands("t", articles)).toEqual([]);
+    expect(getHelpCommands(" ", articles)).toEqual([]);
+  });
+
+  it("returns matching help articles in a Help group navigating to /help/articles/:slug", () => {
+    const results = getHelpCommands("trustline", articles);
+    expect(results.length).toBeGreaterThan(0);
+    expect(results.length).toBeLessThanOrEqual(5);
+    expect(results[0].item).toEqual(
+      expect.objectContaining({
+        id: "help-usdc-trustlines",
+        label: expect.stringMatching(/USDC trustlines/i),
+        to: "/help/articles/usdc-trustlines",
+        kind: "help",
+        group: "Help",
+      }),
+    );
   });
 });

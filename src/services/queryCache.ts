@@ -125,6 +125,17 @@ export function cached<T>(
   return load(key, fetcher);
 }
 
+/**
+ * Synchronous peek at a cached entry without fetching, touching LRU order, or
+ * triggering revalidation. Returns undefined when the key is not cached
+ * (never fetched, evicted, expired, or invalidated). Used by `useCachedQuery`
+ * to distinguish "revalidated" notifications from invalidations.
+ */
+export function peek<T>(key: string): { data: T; at: number } | undefined {
+  const entry = entries.get(key);
+  return entry ? { data: entry.data as T, at: entry.at } : undefined;
+}
+
 /** Clear every key starting with `prefix` (and drop matching in-flight results). */
 export function invalidate(prefix: string): void {
   for (const key of [...entries.keys()]) {

@@ -14,19 +14,36 @@ import {
   getNetworkDetails,
 } from '@stellar/freighter-api';
 
+export type FreighterAllowedResult = { isAllowed: boolean; error?: unknown };
+export type FreighterSetAllowedResult = { isAllowed: boolean; error?: unknown };
+export type FreighterRequestAccessResult = { address: string; error?: unknown };
+export type FreighterAddressResult = { address: string; error?: unknown };
+export type FreighterNetworkDetailsResult = {
+  network: string;
+  networkPassphrase?: string;
+  error?: unknown;
+};
+
 export interface FreighterAdapter {
-  isAllowed(): Promise<{ isAllowed: boolean }>;
-  setAllowed(): Promise<void>;
-  requestAccess(): Promise<boolean>;
-  getAddress(): Promise<{ address: string | null; error: string | null }>;
-  getNetworkDetails(): Promise<{ network: string }>;
+  isAllowed(): Promise<FreighterAllowedResult>;
+  setAllowed(): Promise<FreighterSetAllowedResult>;
+  requestAccess(): Promise<FreighterRequestAccessResult>;
+  getAddress(): Promise<FreighterAddressResult>;
+  getNetworkDetails(): Promise<FreighterNetworkDetailsResult>;
 }
 
 /** Production adapter — delegates directly to @stellar/freighter-api. */
 export const defaultFreighterAdapter: FreighterAdapter = {
-  isAllowed: () => isAllowed() as Promise<{ isAllowed: boolean }>,
-  setAllowed: () => setAllowed() as Promise<void>,
-  requestAccess: () => requestAccess() as Promise<boolean>,
-  getAddress: () => getAddress() as Promise<{ address: string | null; error: string | null }>,
-  getNetworkDetails: () => getNetworkDetails() as Promise<{ network: string }>,
+  isAllowed,
+  setAllowed,
+  requestAccess,
+  getAddress,
+  getNetworkDetails,
+  setAllowed: async () => {
+    await setAllowed();
+  },
+  requestAccess: async () => {
+    const result = await requestAccess();
+    return Boolean(result?.address);
+  },
 };

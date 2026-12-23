@@ -5,7 +5,7 @@
  * Handles totals, averages, and period-over-period deltas with edge case coverage.
  */
 
-import { formatUsdc } from './format'
+import { formatCurrency as formatLocaleCurrency, formatPercent } from './format'
 
 export interface AnalyticsDataPoint {
   name: string
@@ -122,7 +122,7 @@ export function computeAnalyticsKpis(
  * @returns Formatted string (e.g., "85%", "7.5%")
  */
 export function formatPercentage(value: number, decimals: number = 0): string {
-  return `${value.toFixed(decimals)}%`
+  return formatPercent(value, decimals)
 }
 
 /**
@@ -132,5 +132,5 @@ export function formatPercentage(value: number, decimals: number = 0): string {
  * @returns Formatted string (e.g., "$12,450", "$3,200")
  */
 export function formatCurrency(value: number): string {
-  return `$${formatUsdc(Math.round(value), { exact: true })}`
+  return formatLocaleCurrency(Math.round(value))
 }

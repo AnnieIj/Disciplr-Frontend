@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
-import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import VaultTransactions from '../VaultTransactions';
 import * as vaultService from '../../services/vaultService';
 import * as csvUtils from '../../utils/csv';
@@ -65,11 +65,24 @@ const mockTransactions: VaultTransaction[] = [
   },
 ];
 
+function LocationDisplay() {
+  const location = useLocation();
+  return <div data-testid="location-search">{location.search}</div>;
+}
+
 function renderVaultTransactions(vaultId = '1', path?: string) {
   return render(
     <MemoryRouter initialEntries={[path ?? `/vaults/${vaultId}/transactions`]}>
       <Routes>
-        <Route path="/vaults/:id/transactions" element={<VaultTransactions />} />
+        <Route
+          path="/vaults/:id/transactions"
+          element={
+            <>
+              <VaultTransactions />
+              <LocationDisplay />
+            </>
+          }
+        />
       </Routes>
     </MemoryRouter>
   );
@@ -185,7 +198,7 @@ describe('VaultTransactions Page', () => {
     expect(screen.getByText('15.50 USDC')).toBeInTheDocument();
     expect(screen.getByText('0.30 USDC')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /Toggle sort order/i }));
+    fireEvent.click(screen.getByRole('button', { name: /When/i }));
 
     expect(screen.getByText('2 transactions')).toBeInTheDocument();
     expect(screen.getByText('15.50 USDC')).toBeInTheDocument();
@@ -233,23 +246,34 @@ describe('VaultTransactions Page', () => {
     expect(txElements[1]).toHaveAttribute('data-testid', 'vault-tx-tx-2');
     expect(txElements[2]).toHaveAttribute('data-testid', 'vault-tx-tx-1');
 
-    // Toggle sort order
-    const sortButton = screen.getByRole('button', { name: /Toggle sort order/i });
-    expect(sortButton).toHaveTextContent(/Sort: Newest first/i);
+    // Toggle sort order via sortable When header
+    const whenHeader = screen.getByRole('columnheader', { name: /When/i });
+    const amountHeader = screen.getByRole('columnheader', { name: /Amount/i });
+    expect(whenHeader).toHaveAttribute('aria-sort', 'descending');
+    expect(amountHeader).toHaveAttribute('aria-sort', 'none');
 
-    fireEvent.click(sortButton);
+    const whenButton = screen.getByRole('button', { name: /When/i });
+    fireEvent.click(whenButton);
 
     // Now oldest first: tx-1, tx-2, tx-3
-    expect(sortButton).toHaveTextContent(/Sort: Oldest first/i);
+    expect(whenHeader).toHaveAttribute('aria-sort', 'ascending');
+    expect(screen.getByTestId('location-search')).toHaveTextContent('?sort=timestamp&dir=asc');
     const sortedTxElements = screen.getAllByTestId(/^vault-tx-/);
     expect(sortedTxElements[0]).toHaveAttribute('data-testid', 'vault-tx-tx-1');
     expect(sortedTxElements[1]).toHaveAttribute('data-testid', 'vault-tx-tx-2');
     expect(sortedTxElements[2]).toHaveAttribute('data-testid', 'vault-tx-tx-3');
 
-    // Toggle back to newest first
-    fireEvent.click(sortButton);
-    const reSortedTxElements = screen.getAllByTestId(/^vault-tx-/);
-    expect(reSortedTxElements[0]).toHaveAttribute('data-testid', 'vault-tx-tx-3');
+    // Click Amount header: ascending first, then descending
+    const amountButton = screen.getByRole('button', { name: /Amount/i });
+    fireEvent.click(amountButton);
+    expect(amountHeader).toHaveAttribute('aria-sort', 'ascending');
+    expect(whenHeader).toHaveAttribute('aria-sort', 'none');
+    expect(screen.getByTestId('location-search')).toHaveTextContent('?sort=amount&dir=asc');
+
+    fireEvent.click(amountButton);
+    expect(amountHeader).toHaveAttribute('aria-sort', 'descending');
+    expect(screen.getByTestId('location-search')).toHaveTextContent('?sort=amount&dir=desc');
+    expect(screen.getByText('Sorted by amount, descending')).toBeInTheDocument();
   });
 });
 
@@ -329,9 +353,9 @@ describe('VaultTransactions pagination', () => {
 
     expect(screen.getByText('Page 3 of 3')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /Toggle sort order/i }));
+    fireEvent.click(screen.getByRole('button', { name: /When/i }));
 
-    expect(screen.getByText(/Sort: Oldest first/i)).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: /When/i })).toHaveAttribute('aria-sort', 'ascending');
     expect(screen.getByText('Page 1 of 3')).toBeInTheDocument();
     const rows = screen.getAllByTestId(/^vault-tx-/);
     expect(rows).toHaveLength(DEFAULT_VALIDATION_HISTORY_PAGE_SIZE);
@@ -461,5 +485,125 @@ describe('VaultTransactions CSV export', () => {
     const status = await screen.findByText('Exported 3 transactions');
     expect(status).toBeInTheDocument();
     expect(status).toHaveAttribute('aria-live', 'polite');
+  });
+});
+
+describe('VaultTransactions type and status filters', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    window.localStorage.clear();
+  });
+
+  const mixedTransactions: VaultTransaction[] = [
+    {
+      id: 'tx-1',
+      type: 'create',
+      status: 'confirmed',
+      hash: '0x11111111111111111111111111111111',
+      timestamp: '2026-01-01T10:00:00.000Z',
+      amount: 100,
+      fee: 0.1,
+    },
+    {
+      id: 'tx-2',
+      type: 'validate',
+      status: 'pending',
+      hash: '0x22222222222222222222222222222222',
+      timestamp: '2026-02-01T10:00:00.000Z',
+      amount: 200,
+      fee: 0.2,
+    },
+    {
+      id: 'tx-3',
+      type: 'release',
+      status: 'failed',
+      hash: '0x33333333333333333333333333333333',
+      timestamp: '2026-03-01T10:00:00.000Z',
+      amount: 300,
+      fee: 0.3,
+    },
+  ];
+
+  it('filters rows by ?type=release from the URL and updates totals and live count', async () => {
+    vi.spyOn(vaultService, 'getVault').mockResolvedValue(mockVault);
+    vi.spyOn(vaultService, 'getTransactions').mockResolvedValue(mixedTransactions);
+
+    renderVaultTransactions('1', '/vaults/1/transactions?type=release');
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Alpha Vault Transactions');
+    });
+
+    const rows = screen.getAllByTestId(/^vault-tx-/);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toHaveAttribute('data-testid', 'vault-tx-tx-3');
+
+    const typeSelect = screen.getByLabelText('Type') as HTMLSelectElement;
+    expect(typeSelect.value).toBe('release');
+
+    const summary = screen.getByLabelText('Transaction totals');
+    expect(within(summary).getByText('Filtered transactions')).toBeInTheDocument();
+    expect(within(summary).getByText('300.00 USDC')).toBeInTheDocument();
+
+    expect(screen.getByText('Showing 1 of 3 transactions')).toHaveAttribute('aria-live', 'polite');
+  });
+
+  it('ignores invalid ?type=bogus and shows all rows', async () => {
+    vi.spyOn(vaultService, 'getVault').mockResolvedValue(mockVault);
+    vi.spyOn(vaultService, 'getTransactions').mockResolvedValue(mixedTransactions);
+
+    renderVaultTransactions('1', '/vaults/1/transactions?type=bogus&status=nope');
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Alpha Vault Transactions');
+    });
+
+    expect(screen.getAllByTestId(/^vault-tx-/)).toHaveLength(3);
+    expect((screen.getByLabelText('Type') as HTMLSelectElement).value).toBe('all');
+    expect((screen.getByLabelText('Status') as HTMLSelectElement).value).toBe('all');
+  });
+
+  it('resets page to 1 when changing status filter from page 3', async () => {
+    const manyTransactions: VaultTransaction[] = Array.from({ length: 25 }, (_, i) => ({
+      id: `tx-${i + 1}`,
+      type: 'create' as const,
+      status: i < 15 ? ('confirmed' as const) : ('failed' as const),
+      hash: `0x${String(i + 1).padStart(32, '0')}`,
+      timestamp: new Date(Date.UTC(2026, 0, i + 1, 10, 0, 0)).toISOString(),
+      amount: 100,
+    }));
+
+    vi.spyOn(vaultService, 'getVault').mockResolvedValue(mockVault);
+    vi.spyOn(vaultService, 'getTransactions').mockResolvedValue(manyTransactions);
+
+    renderVaultTransactions('1', '/vaults/1/transactions?page=3');
+
+    await waitFor(() => {
+      expect(screen.getByText('Page 3 of 3')).toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'confirmed' } });
+
+    expect(screen.getByText('Page 1 of 2')).toBeInTheDocument();
+    expect(screen.getAllByTestId(/^vault-tx-/)).toHaveLength(DEFAULT_VALIDATION_HISTORY_PAGE_SIZE);
+  });
+
+  it('shows filtered empty state when nothing matches and clears filters on button click', async () => {
+    vi.spyOn(vaultService, 'getVault').mockResolvedValue(mockVault);
+    vi.spyOn(vaultService, 'getTransactions').mockResolvedValue(mixedTransactions);
+
+    renderVaultTransactions('1', '/vaults/1/transactions?type=redirect');
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Alpha Vault Transactions');
+    });
+
+    expect(screen.getByText('No transactions match these filters.')).toBeInTheDocument();
+    expect(screen.queryByText('No transactions found for this vault.')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+
+    expect(screen.getAllByTestId(/^vault-tx-/)).toHaveLength(3);
+    expect((screen.getByLabelText('Type') as HTMLSelectElement).value).toBe('all');
   });
 });

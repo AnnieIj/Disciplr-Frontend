@@ -10,12 +10,23 @@ export const TOAST_MAX_MESSAGE_LENGTH = 280;
 
 export type ToastVariant = "info" | "success" | "error";
 
+export type ToastAction = {
+  label: string;
+  onAction: () => void;
+};
+
 export type Toast = {
   id: string;
   message: string;
   variant: ToastVariant;
   createdAt: number;
   sessionEpoch: number;
+  /** Optional keyboard-reachable action (e.g. Undo) rendered in the viewport. */
+  action?: ToastAction;
+  /** Called when hover/focus pauses this toast's countdown. */
+  onPause?: () => void;
+  /** Called when the pause ends and the countdown resumes. */
+  onResume?: () => void;
 };
 
 export type ToastInput = {
@@ -23,6 +34,9 @@ export type ToastInput = {
   variant?: ToastVariant;
   durationMs?: number;
   idempotencyKey?: string;
+  action?: ToastAction;
+  onPause?: () => void;
+  onResume?: () => void;
 };
 
 type ToastStore = {
@@ -30,6 +44,12 @@ type ToastStore = {
   seenKeys: string[];
   push: (input: ToastInput) => string;
   dismiss: (id: string) => void;
+  /** Pause auto-expiry (hover/focus) and notify the toast's onPause. */
+  pause: (id: string) => void;
+  /** Resume auto-expiry with the remaining time and notify onResume. */
+  resume: (id: string) => void;
+  /** Replace a live toast's message (e.g. an undo countdown). */
+  update: (id: string, message: string) => void;
   clear: () => void;
   dropStaleSession: (epoch: number) => void;
 };
@@ -91,14 +111,33 @@ export function sanitizeDurationMs(value: unknown): number | undefined {
 export const useToastStore = create<ToastStore>()(
   validate(
     (set, get) => {
-      const timers: Record<string, ReturnType<typeof setTimeout>> = {};
+      type TimerState = {
+        handle: ReturnType<typeof setTimeout> | null;
+        deadline: number;
+        remainingMs: number;
+        paused: boolean;
+      };
+      const timers: Record<string, TimerState> = {};
 
       function clearTimer(id: string) {
         const t = timers[id];
         if (t !== undefined) {
-          clearTimeout(t);
+          if (t.handle !== null) clearTimeout(t.handle);
           delete timers[id];
         }
+      }
+
+      function armTimer(id: string, durationMs: number) {
+        const handle = setTimeout(() => {
+          delete timers[id];
+          get().dismiss(id);
+        }, durationMs);
+        timers[id] = {
+          handle,
+          deadline: Date.now() + durationMs,
+          remainingMs: durationMs,
+          paused: false,
+        };
       }
 
       function push(input: ToastInput): string {
@@ -125,6 +164,12 @@ export const useToastStore = create<ToastStore>()(
           variant,
           createdAt: Date.now(),
           sessionEpoch: session.epoch,
+          action:
+            input.action && typeof input.action.onAction === "function"
+              ? { label: sanitizeToastMessage(input.action.label), onAction: input.action.onAction }
+              : undefined,
+          onPause: typeof input.onPause === "function" ? input.onPause : undefined,
+          onResume: typeof input.onResume === "function" ? input.onResume : undefined,
         };
 
         set((state) => {
@@ -140,13 +185,7 @@ export const useToastStore = create<ToastStore>()(
         });
 
         const duration = durationMs ?? defaultDuration();
-        if (duration > 0) {
-          const handle = setTimeout(() => {
-            delete timers[id];
-            get().dismiss(id);
-          }, duration);
-          timers[id] = handle;
-        }
+        if (duration > 0) armTimer(id, duration);
 
         return id;
       }
@@ -157,6 +196,33 @@ export const useToastStore = create<ToastStore>()(
         }
         clearTimer(id);
         set((state) => ({ toasts: state.toasts.filter((t) => t.id !== id) }));
+      }
+
+      function pause(id: string) {
+        const t = timers[id];
+        if (!t || t.paused) return;
+        if (t.handle !== null) clearTimeout(t.handle);
+        t.handle = null;
+        t.remainingMs = Math.max(0, t.deadline - Date.now());
+        t.paused = true;
+        get().toasts.find((toast) => toast.id === id)?.onPause?.();
+      }
+
+      function resume(id: string) {
+        const t = timers[id];
+        if (!t || !t.paused) return;
+        const remaining = t.remainingMs;
+        armTimer(id, remaining);
+        get().toasts.find((toast) => toast.id === id)?.onResume?.();
+      }
+
+      function update(id: string, message: string) {
+        const next = sanitizeToastMessage(message);
+        set((state) => ({
+          toasts: state.toasts.map((toast) =>
+            toast.id === id ? { ...toast, message: next } : toast,
+          ),
+        }));
       }
 
       function clear() {
@@ -179,6 +245,9 @@ export const useToastStore = create<ToastStore>()(
         seenKeys: [],
         push,
         dismiss,
+        pause,
+        resume,
+        update,
         clear,
         dropStaleSession,
       };

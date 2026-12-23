@@ -61,6 +61,7 @@ export function VaultDetailContent({
       <VaultHeaderCard
         vault={vault}
         walletAddress={walletAddress}
+        walletNetwork={walletNetwork}
         isActive={isActive}
         isVaultActionPending={isVaultActionPending}
         authResults={authResults}

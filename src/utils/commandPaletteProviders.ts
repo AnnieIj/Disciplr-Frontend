@@ -1,6 +1,8 @@
+import type { HelpArticle } from "../help/types";
+import { searchArticles } from "../help/search";
 import type { Vault } from "../types/vault";
 import { formatUsdc } from "./format";
-import type { PaletteItem } from "./commandPalette";
+import type { PaletteItem, RankedPaletteItem } from "./commandPalette";
 
 const NAVIGATION_COMMANDS: PaletteItem[] = [
   {
@@ -91,6 +93,14 @@ const NAVIGATION_COMMANDS: PaletteItem[] = [
     group: "Navigation",
     keywords: ["documentation", "guide", "api"],
   },
+  {
+    id: "action-privacy",
+    label: "Privacy & Data",
+    description: "Download your data or delete your account",
+    to: "/settings/privacy",
+    group: "Navigation",
+    keywords: ["privacy", "settings", "export", "delete", "account", "data"],
+  },
 ];
 
 export function getNavigationCommands(): PaletteItem[] {
@@ -136,4 +146,37 @@ export function getVaultCommands(vaults: Vault[]): PaletteItem[] {
     kind: "vault",
     keywords: [vault.id, `${vault.amount}`, vault.currency],
   }));
+}
+
+export const HELP_SEARCH_MIN_LENGTH = 2;
+export const HELP_SEARCH_MAX_RESULTS = 5;
+
+/**
+ * Searches bundled help articles using `searchArticles` and returns the top 5
+ * ranked matches as `kind: "help"` palette items in the "Help" group.
+ * Returns an empty array for queries shorter than 2 characters.
+ */
+export function getHelpCommands(
+  query: string,
+  articles: HelpArticle[] = [],
+): RankedPaletteItem[] {
+  const trimmed = query.trim();
+  if (trimmed.length < HELP_SEARCH_MIN_LENGTH || articles.length === 0) {
+    return [];
+  }
+
+  return searchArticles(articles, trimmed)
+    .slice(0, HELP_SEARCH_MAX_RESULTS)
+    .map(({ article, score }) => ({
+      item: {
+        id: `help-${article.slug}`,
+        label: article.title,
+        description: article.summary,
+        to: `/help/articles/${article.slug}`,
+        group: "Help",
+        kind: "help",
+        keywords: article.keywords,
+      },
+      score,
+    }));
 }

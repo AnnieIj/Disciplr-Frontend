@@ -1,22 +1,31 @@
 import { Text } from "./Text";
 import type { Activity, FormattedActivity } from "../utils/dashboard";
+import { useT, type MessageKey } from "../i18n";
 
 const ACTIVITY_CFG: Record<
   Activity["type"],
-  { label: string; icon: string; color: string }
+  { labelKey: MessageKey; icon: string; color: string }
 > = {
-  created: { label: "Vault created", icon: "＋", color: "var(--accent)" },
+  created: {
+    labelKey: "dashboard.activity.created",
+    icon: "＋",
+    color: "var(--accent)",
+  },
   validated: {
-    label: "Milestone validated",
+    labelKey: "dashboard.activity.validated",
     icon: "✓",
     color: "var(--success)",
   },
   released: {
-    label: "Funds released",
+    labelKey: "dashboard.activity.released",
     icon: "↑",
     color: "var(--info)",
   },
-  redirected: { label: "Funds redirected", icon: "→", color: "var(--warning)" },
+  redirected: {
+    labelKey: "dashboard.activity.redirected",
+    icon: "→",
+    color: "var(--warning)",
+  },
 };
 
 type ActivityConfig = (typeof ACTIVITY_CFG)[Activity["type"]];
@@ -28,7 +37,7 @@ type ActivityConfig = (typeof ACTIVITY_CFG)[Activity["type"]];
  * neutral fallback instead.
  */
 const ACTIVITY_FALLBACK_CFG: ActivityConfig = {
-  label: "Vault activity",
+  labelKey: "dashboard.activity.other",
   icon: "•",
   color: "var(--muted)",
 };
@@ -48,6 +57,7 @@ export interface ActivityFeedProps {
 }
 
 export default function ActivityFeed({ activity }: ActivityFeedProps) {
+  const t = useT();
   return (
     <div
       style={{
@@ -66,7 +76,7 @@ export default function ActivityFeed({ activity }: ActivityFeedProps) {
         }}
       >
         <Text role="body" as="h2" style={{ margin: 0, fontWeight: 600 }}>
-          Recent Activity
+          {t("dashboard.recentActivity.title")}
         </Text>
       </div>
       <div
@@ -109,7 +119,7 @@ export default function ActivityFeed({ activity }: ActivityFeedProps) {
               </span>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <Text role="caption" as="div" style={{ fontWeight: 600 }}>
-                  {cfg.label} ·{" "}
+                  {t(cfg.labelKey)} ·{" "}
                   <span style={{ color: "var(--muted)", fontWeight: 400 }}>
                     {a.vault}
                   </span>

@@ -41,6 +41,8 @@ export default defineConfig({
     timeout: 120_000,
     env: {
       VITE_API: 'http://localhost:4010/api',
+      // Verifier decisions submit immediately in e2e (no 5s undo window).
+      VITE_DECISION_UNDO_MS: '0',
     },
   },
 });

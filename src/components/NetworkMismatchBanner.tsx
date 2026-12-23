@@ -4,6 +4,7 @@ import { useWallet, type WalletNetwork } from '../context/WalletContext';
 import { networkLabel } from '../utils/explorer';
 import { APP_EXPECTED_NETWORK, isNetworkMismatch } from '../utils/networkMismatch';
 import { recordWalletTelemetry } from '../utils/walletTelemetry';
+import { useT } from '../i18n';
 
 const FREIGHTER_NETWORK_HELP_URL = 'https://docs.freighter.app/';
 
@@ -14,6 +15,7 @@ interface NetworkMismatchBannerProps {
 export function NetworkMismatchBanner({
   expectedNetwork = APP_EXPECTED_NETWORK,
 }: NetworkMismatchBannerProps) {
+  const t = useT();
   const { address, network } = useWallet();
   const [dismissedMismatch, setDismissedMismatch] = useState<string | null>(null);
   const hasMismatch = Boolean(address) && isNetworkMismatch(network, expectedNetwork);
@@ -77,17 +79,18 @@ export function NetworkMismatchBanner({
       }}
     >
       <span>
-        <strong>Wrong wallet network.</strong> Freighter is on{' '}
-        <strong>{networkLabel(network)}</strong>, but Disciplr expects{' '}
-        <strong>{networkLabel(expectedNetwork)}</strong>. Switch Freighter before
-        creating or validating vaults.
+        <strong>{t('banner.networkMismatch.title')}</strong>{' '}
+        {t('banner.networkMismatch.body', {
+          actual: networkLabel(network),
+          expected: networkLabel(expectedNetwork),
+        })}
       </span>
       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--spacing-3)' }}>
         <a
           href={FREIGHTER_NETWORK_HELP_URL}
           target="_blank"
           rel="noreferrer"
-          aria-label="Switch Freighter network"
+          aria-label={t('banner.networkMismatch.switchAria')}
           style={{
             color: 'var(--danger)',
             display: 'inline-flex',
@@ -96,12 +99,12 @@ export function NetworkMismatchBanner({
             fontWeight: 700,
           }}
         >
-          Switch network
+          {t('banner.networkMismatch.switchCta')}
           <ExternalLink size={14} aria-hidden="true" />
         </a>
         <button
           type="button"
-          aria-label="Dismiss network mismatch warning"
+          aria-label={t('banner.networkMismatch.dismissAria')}
           onClick={() => {
             setDismissedMismatch(mismatchKey);
             recordWalletTelemetry({

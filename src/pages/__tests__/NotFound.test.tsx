@@ -1,6 +1,7 @@
 import { describe, test, expect } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { LocaleProvider } from '../../i18n';
 import NotFound from '../NotFound';
 
 function renderNotFound() {
@@ -74,5 +75,18 @@ describe('NotFound page', () => {
   test('renders no suggestions when nothing is close to the requested path', () => {
     renderNotFoundAt('/zzzzzz');
     expect(screen.queryByRole('list', { name: /suggested pages/i })).not.toBeInTheDocument();
+  });
+
+  test('renders Spanish 404 heading and translated suggestion labels under es locale', () => {
+    render(
+      <LocaleProvider initialLocale="es">
+        <MemoryRouter initialEntries={['/vault']}>
+          <NotFound />
+        </MemoryRouter>
+      </LocaleProvider>
+    );
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent(/Página no encontrada/i);
+    const suggestions = screen.getByRole('list', { name: /páginas sugeridas/i });
+    expect(within(suggestions).getByRole('link', { name: 'Bóvedas' })).toHaveAttribute('href', '/vaults');
   });
 });

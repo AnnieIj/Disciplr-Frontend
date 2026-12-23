@@ -4,26 +4,45 @@ import Skeleton from '../../components/Skeleton'
 import { milestoneTypes } from '../analyticsData'
 import { Card, ChartSummary, ChartTitle, SectionTitle } from './AnalyticsPrimitives'
 import { AnalyticsCharts, type AnalyticsChartProps } from './chartsIsland'
+import { useT, type MessageKey } from '../../i18n'
+import { formatCurrency, formatNumber } from '../../utils/format'
+
+const MILESTONE_TYPE_KEYS: Record<string, MessageKey> = {
+  dailyExercise: 'analytics.vaultAnalytics.milestoneTypes.dailyExercise',
+  studyGoal: 'analytics.vaultAnalytics.milestoneTypes.studyGoal',
+  noSpending: 'analytics.vaultAnalytics.milestoneTypes.noSpending',
+  reading: 'analytics.vaultAnalytics.milestoneTypes.reading',
+  sleepSchedule: 'analytics.vaultAnalytics.milestoneTypes.sleepSchedule',
+}
 
 export function VaultAnalyticsSection({
   chartProps,
 }: {
   chartProps: AnalyticsChartProps
 }) {
+  const t = useT()
   const vaultStats = [
-    { icon: <Clock size={15} color="var(--muted)" />, label: 'Average Vault Duration', value: '18 days' },
-    { icon: <DollarSign size={15} color="var(--muted)" />, label: 'Average Vault Amount', value: '$592 USDC' },
+    {
+      icon: <Clock size={15} color="var(--muted)" />,
+      label: t('analytics.vaultAnalytics.avgDuration'),
+      value: t('analytics.vaultAnalytics.daysValue', { count: formatNumber(18) }),
+    },
+    {
+      icon: <DollarSign size={15} color="var(--muted)" />,
+      label: t('analytics.vaultAnalytics.avgAmount'),
+      value: t('analytics.vaultAnalytics.amountValue', { amount: formatCurrency(592) }),
+    },
   ]
 
   return (
     <div className="analytics-section">
-      <SectionTitle>Vault Analytics</SectionTitle>
+      <SectionTitle>{t('analytics.vaultAnalytics.title')}</SectionTitle>
       <div className="chart-grid">
         {/* Donut */}
         <Card>
-          <ChartTitle>Vaults by Status</ChartTitle>
+          <ChartTitle>{t('analytics.vaultAnalytics.byStatus')}</ChartTitle>
           <ChartSummary>
-            Donut chart summarizing the current vault status distribution.
+            {t('analytics.vaultAnalytics.byStatusSummary')}
           </ChartSummary>
           <Suspense fallback={<Skeleton height={180} data-testid="chart-skeleton" />}>
             <AnalyticsCharts section="donut" {...chartProps} />
@@ -32,7 +51,7 @@ export function VaultAnalyticsSection({
 
         {/* Vault Stats */}
         <Card>
-          <ChartTitle>Vault Stats</ChartTitle>
+          <ChartTitle>{t('analytics.vaultAnalytics.statsTitle')}</ChartTitle>
           <div className="vault-stats-list">
             {vaultStats.map((item, i) => (
               <div key={i} className="vault-stat-row">
@@ -44,12 +63,14 @@ export function VaultAnalyticsSection({
             ))}
           </div>
 
-          <div className="milestone-heading">Most Common Milestone Types</div>
+          <div className="milestone-heading">
+            {t('analytics.vaultAnalytics.commonMilestones')}
+          </div>
           {milestoneTypes.map((m, i) => (
             <div key={i} className="milestone-item">
               <div className="milestone-row">
-                <span>{m.type}</span>
-                <span className="an-text-muted">{m.count}</span>
+                <span>{t(MILESTONE_TYPE_KEYS[m.id])}</span>
+                <span className="an-text-muted">{formatNumber(m.count)}</span>
               </div>
               <div className="progress-track--thin">
                 <div

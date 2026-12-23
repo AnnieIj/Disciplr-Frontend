@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ValidationTask } from '../../Zustand/Store';
 import { useVerifierStore } from '../../Zustand/Store';
@@ -143,13 +144,28 @@ const longHistory: ValidationTask[] = [
   },
 ];
 
-function renderHistory(history = baseHistory) {
+const loadHistoryMock = vi.fn();
+
+function renderHistory(
+  history = baseHistory,
+  overrides: { historyStatus?: string; historyError?: string | null } = {},
+) {
+  const state = {
+    validationHistory: history,
+    historyStatus: overrides.historyStatus ?? 'ready',
+    historyError: overrides.historyError ?? null,
+    loadHistory: loadHistoryMock,
+  };
   vi.mocked(useVerifierStore).mockImplementation(
-    ((selector: (state: { validationHistory: typeof history }) => unknown) =>
-      selector({ validationHistory: history })) as typeof useVerifierStore,
+    ((selector: (s: typeof state) => unknown) => selector(state)) as typeof useVerifierStore,
   );
 
-  return render(<ValidationHistory />);
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <ValidationHistory />
+      <LocationDisplay />
+    </MemoryRouter>,
+  );
 }
 
 // Mock matchMedia for Tooltip/StatusChip components
@@ -171,6 +187,38 @@ describe('ValidationHistory', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     window.localStorage.clear();
+    loadHistoryMock.mockReset();
+  });
+
+  it('loads history on mount', () => {
+    renderHistory();
+
+    expect(loadHistoryMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders the loading state while history is loading', () => {
+    renderHistory([], { historyStatus: 'loading' });
+
+    expect(screen.getByText('Loading validation history...')).toBeInTheDocument();
+  });
+
+  it('renders a retry alert when history loading fails and retries on click', () => {
+    renderHistory([], { historyStatus: 'error', historyError: 'boom' });
+
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('Validation history could not be loaded');
+    expect(alert).toHaveTextContent('boom');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(loadHistoryMock).toHaveBeenCalledWith({ force: true });
+  });
+
+  it('shows the From API source marker in API mode', () => {
+    vi.stubEnv('VITE_API', 'https://api.test/api');
+    renderHistory();
+
+    expect(screen.getByTestId('history-source')).toHaveTextContent('From API');
+    vi.unstubAllEnvs();
   });
 
   it('renders summary stats and first page of validation history', () => {
@@ -231,9 +279,9 @@ describe('ValidationHistory', () => {
 
     fireEvent.click(next);
 
-    expect(screen.getByText('Lambda Pool')).toBeInTheDocument();
-    expect(screen.getByText('Mu Treasury')).toBeInTheDocument();
-    expect(screen.queryByText('Alpha Vault')).not.toBeInTheDocument();
+    expect(screen.getByText('Beta Reserve')).toBeInTheDocument();
+    expect(screen.getByText('Alpha Vault')).toBeInTheDocument();
+    expect(screen.queryByText('Mu Treasury')).not.toBeInTheDocument();
     expect(screen.getByText('Page 2 of 2')).toBeInTheDocument();
     expect(next).toBeDisabled();
     expect(previous).not.toBeDisabled();
@@ -467,6 +515,40 @@ describe('ValidationHistory', () => {
       const btn = screen.getByRole('button', { name: /export.*csv/i });
       expect(btn).toBeDisabled();
       expect(btn).toHaveClass('history-export-btn');
+    });
+  });
+
+  describe('sortable headers', () => {
+    it('sorts by decision date by default and flips direction on click with URL sync', () => {
+      renderHistory();
+
+      const dateHeader = screen.getByRole('columnheader', { name: /Decision Date/i });
+      const vaultHeader = screen.getByRole('columnheader', { name: /Vault/i });
+      expect(dateHeader).toHaveAttribute('aria-sort', 'descending');
+      expect(vaultHeader).toHaveAttribute('aria-sort', 'none');
+
+      // Default descending: Zeta Treasury (2026-01-06) first
+      expect(screen.getAllByRole('row')[1]).toHaveTextContent('Zeta Treasury');
+
+      fireEvent.click(screen.getByRole('button', { name: /Decision Date/i }));
+
+      expect(dateHeader).toHaveAttribute('aria-sort', 'ascending');
+      expect(screen.getByTestId('location-search')).toHaveTextContent('?sort=decidedAt&dir=asc');
+      expect(screen.getAllByRole('row')[1]).toHaveTextContent('Alpha Vault');
+      expect(screen.getByRole('status')).toHaveTextContent('Sorted by decision date, ascending');
+    });
+
+    it('sorts by vault when clicking Vault header', () => {
+      renderHistory();
+
+      const vaultHeader = screen.getByRole('columnheader', { name: /Vault/i });
+      const dateHeader = screen.getByRole('columnheader', { name: /Decision Date/i });
+
+      fireEvent.click(screen.getByRole('button', { name: /Vault/i }));
+      expect(vaultHeader).toHaveAttribute('aria-sort', 'ascending');
+      expect(dateHeader).toHaveAttribute('aria-sort', 'none');
+      expect(screen.getByTestId('location-search')).toHaveTextContent('?sort=vaultName&dir=asc');
+      expect(screen.getAllByRole('row')[1]).toHaveTextContent('Alpha Vault');
     });
   });
 });

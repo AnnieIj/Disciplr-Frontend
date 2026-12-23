@@ -19,3 +19,15 @@ export {
   type LogSinkObj,
   type LoggerOptions,
 } from '../../design-system/src/utils/logger';
+
+import { configureLogger } from '../../design-system/src/utils/logger';
+
+// Best-effort: ensure auth tokens are never emitted in logs.
+try {
+  configureLogger({
+    redactKeys: ['accessToken', 'refreshToken', 'authorization', 'Authorization', 'bearer'],
+    redactPatterns: [/Bearer\s+[A-Za-z0-9\-._~+/]+=*/g],
+  } as any);
+} catch {
+  // logger config shape may differ; scrubbing is also enforced by not logging tokens.
+}

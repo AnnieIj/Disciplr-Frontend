@@ -1,5 +1,6 @@
 import { logger as defaultLogger } from './logger';
 import type { Metric } from './reportWebVitals';
+import { env as appEnv } from '../config/env';
 
 /**
  * Web Vitals Sink
@@ -198,11 +199,9 @@ function matchesPattern(pattern: string, path: string): boolean {
 
 function readImportMetaEnv(): VitalsEnv | undefined {
   try {
-    // Pick only the vitals vars; the vite env type is index-signatured and
-    // fails the weak-type overlap check when returned wholesale.
     return {
-      VITE_VITALS_ENDPOINT: import.meta.env.VITE_VITALS_ENDPOINT,
-      VITE_VITALS_SAMPLE_RATE: import.meta.env.VITE_VITALS_SAMPLE_RATE,
+      VITE_VITALS_ENDPOINT: appEnv.vitalsEndpoint,
+      VITE_VITALS_SAMPLE_RATE: appEnv.vitalsSampleRate,
     };
   } catch {
     return undefined;

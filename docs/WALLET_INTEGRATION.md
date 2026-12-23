@@ -79,6 +79,19 @@ render(
 );
 ```
 
+## Session (API auth)
+
+When `VITE_API` is configured, the app binds an API auth session to the connected wallet:
+
+- On successful Freighter connect/restore, `WalletProvider` calls `authSession.signIn(walletAddress)`.
+- `src/services/api.ts` attaches `Authorization: Bearer <accessToken>` when a token exists.
+- On a `401` (non-`/api/auth/*`), `request()` performs a single-flight refresh (`POST /api/auth/refresh`) and retries the original request once.
+- If refresh fails, tokens are cleared and the request rejects with `ApiError` (401).
+- On disconnect, account switch, and demo reset, the app clears tokens and best-effort calls `POST /api/auth/logout`.
+- Demo mode never calls `/auth/*`.
+
+Tokens are held in memory (refresh token mirrored to `sessionStorage` scoped by wallet address) and are never logged.
+
 ## Public API (unchanged)
 
 | Export | Description |

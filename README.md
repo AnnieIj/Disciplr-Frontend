@@ -72,7 +72,9 @@ Requests flow through providers in this order:
 [wallet integration guide](docs/WALLET_INTEGRATION.md) for details.
 
 Update this reference when routes change; changing route behavior is outside
-this documentation update.
+this documentation update. See the
+[API contract](docs/API_CONTRACT.md) for every backend endpoint the app calls,
+its request bodies, response fields, and retry/timeout policy.
 
 ## Setup
 

@@ -4,6 +4,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { transitionEnter } from "../utils/motion";
 import { useNotification } from "@/Zustand/Store";
+import { useOptionalWallet } from "@/context/WalletContext";
+import { markAllNotificationsRead, markNotificationRead } from "@/hooks/useNotificationSync";
 import { MdOutlineSettingsInputComposite } from "react-icons/md";
 import { X } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -19,10 +21,18 @@ import {
 } from "../utils/pageSizePref";
 
 export default function Notification() {
+  const wallet = useOptionalWallet();
+  const isDemo = wallet?.isDemo ?? false;
   const notifications = useNotification((state) => state.notification);
-  const setNotifications = useNotification((state) => state.setNotification);
+  const nextCursor = useNotification((state) => state.nextCursor);
+  const isLoadingMore = useNotification((state) => state.isLoadingMore);
+  const loadMore = useNotification((state) => state.loadMore);
   const dismiss = useNotification((state) => state.dismiss);
   const clearAll = useNotification((state) => state.clearAll);
+  const hasUnread = useMemo(
+    () => Array.isArray(notifications) && notifications.some((n) => !n.isRead),
+    [notifications],
+  );
   const [currentFilterReadSeletion, setCurrentFilterReadSeletion] = useState("all");
   const [currentFilterTypeSeletion, setCurrentFilterTypeSeletion] = useState("all");
   const [currentPage, setCurrentPage] = useState(1);
@@ -142,14 +152,19 @@ export default function Notification() {
     const target = current.find((n) => n.id === id);
     if (!target || target.isRead) return;
     try {
-      setNotifications(
-        current.map((n) =>
-          n.id === id ? { ...n, isRead: true } : n,
-        ),
-      );
+      void markNotificationRead(id, { isDemo });
       setActionError(null);
-    } catch (err) {
+    } catch {
       setActionError("Unable to mark notification as read. Please retry.");
+    }
+  };
+
+  const handleMarkAllRead = () => {
+    try {
+      void markAllNotificationsRead({ isDemo });
+      setActionError(null);
+    } catch {
+      setActionError("Unable to mark notifications as read. Please retry.");
     }
   };
 
@@ -282,6 +297,15 @@ export default function Notification() {
               )}
             </AnimatePresence>
           </div>
+          {hasUnread && (
+            <button
+              type="button"
+              onClick={handleMarkAllRead}
+              className="border border-[var(--accent)] px-3 py-2 rounded-md text-sm"
+            >
+              Mark all as read
+            </button>
+          )}
           {notifications.length > 0 && (
             <button
               onClick={() => setShowClearModal(true)}
@@ -369,6 +393,19 @@ export default function Notification() {
         className="mt-8"
         showJumpToPage
       />
+
+      {nextCursor && loadMore && (
+        <div className="flex justify-center mt-4">
+          <button
+            type="button"
+            disabled={isLoadingMore}
+            onClick={() => void loadMore()}
+            className="border border-[var(--accent)] px-4 py-2 rounded-md text-sm disabled:opacity-50"
+          >
+            {isLoadingMore ? "Loading..." : "Load more"}
+          </button>
+        </div>
+      )}
 
       <ConfirmationModal
         isOpen={showClearModal}

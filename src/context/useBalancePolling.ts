@@ -2,51 +2,50 @@
  * useBalancePolling
  *
  * Encapsulates the 30-second USDC balance refresh interval.
- * - Pauses when the document is hidden (visibilitychange).
- * - Runs only while a wallet address is present.
- * - Accepts an injected clock (setInterval / clearInterval) for deterministic
- *   testing with fake timers.
+ * - Pauses when the tab is hidden (saves Horizon requests).
+ * - Resumes immediately on visibilitychange → visible.
+ * - Cleans up on unmount or when disabled.
  */
 
 import { useEffect, useRef } from 'react';
 import { BALANCE_REFRESH_INTERVAL } from './WalletContext';
 
-interface UseBalancePollingOptions {
-  address: string | null;
+export interface UseBalancePollingOptions {
+  /** Whether polling is active. */
+  enabled: boolean;
+  /** Called on each tick when the tab is visible. */
   onTick: () => void;
-  setIntervalFn?: typeof setInterval;
-  clearIntervalFn?: typeof clearInterval;
+  /** Poll interval in ms. Defaults to BALANCE_REFRESH_INTERVAL. */
+  intervalMs?: number;
 }
 
 export function useBalancePolling({
-  address,
+  enabled,
   onTick,
-  setIntervalFn = setInterval,
-  clearIntervalFn = clearInterval,
+  intervalMs,
 }: UseBalancePollingOptions): void {
   const onTickRef = useRef(onTick);
-  onTickRef.current = onTick;
+  useEffect(() => {
+    onTickRef.current = onTick;
+  });
 
   useEffect(() => {
-    if (!address) return;
+    if (!enabled) return;
 
     const tick = () => {
       if (document.hidden) return;
       onTickRef.current();
     };
 
-    const id = setIntervalFn(tick, BALANCE_REFRESH_INTERVAL);
-
+    const id = setInterval(tick, intervalMs ?? BALANCE_REFRESH_INTERVAL);
     const onVisibilityChange = () => {
-      if (!document.hidden) {
-        onTickRef.current();
-      }
+      if (!document.hidden) onTickRef.current();
     };
-    document.addEventListener('visibilitychange', onVisibilityChange);
 
+    document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
-      clearIntervalFn(id);
+      clearInterval(id);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
-  }, [address, setIntervalFn, clearIntervalFn]);
+  }, [enabled, intervalMs]);
 }

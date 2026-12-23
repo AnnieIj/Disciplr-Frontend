@@ -1,7 +1,9 @@
 import { logger } from './logger';
 import { createReferenceId } from './referenceId';
 import { normalisePathname, resolveVitalsEndpoint } from './vitalsSink';
+import { snapshotBreadcrumbs, type BreadcrumbSnapshotEntry } from './breadcrumbs';
 import { useToastStore } from '../Zustand/toastStore';
+import { env as appEnv } from '../config/env';
 
 /**
  * Central error reporting for the app.
@@ -79,6 +81,8 @@ export interface ErrorReportingPayload {
   route: string;
   appVersion: string;
   ts: number;
+  /** Scrubbed trail of recent routes/API failures/connectivity/wallet events (#1806). */
+  breadcrumbs?: BreadcrumbSnapshotEntry[];
 }
 
 export interface ErrorReportingSink {
@@ -180,9 +184,9 @@ export function normaliseErrorRoute(pathname: string): string {
 function readImportMetaErrorEnv(): ErrorReportingEnv {
   try {
     return {
-      VITE_ERROR_ENDPOINT: import.meta.env.VITE_ERROR_ENDPOINT,
-      VITE_ERROR_SAMPLE_RATE: import.meta.env.VITE_ERROR_SAMPLE_RATE,
-      VITE_APP_VERSION: import.meta.env.VITE_APP_VERSION,
+      VITE_ERROR_ENDPOINT: appEnv.errorEndpoint,
+      VITE_ERROR_SAMPLE_RATE: appEnv.errorSampleRate,
+      VITE_APP_VERSION: appEnv.appVersion,
     };
   } catch {
     return {};
@@ -274,6 +278,7 @@ export function createErrorReportingSink(
           route,
           appVersion,
           ts: timestamp,
+          breadcrumbs: snapshotBreadcrumbs(timestamp),
         };
         const payloadJson = JSON.stringify(payload);
         const body = new Blob([payloadJson], {

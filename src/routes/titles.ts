@@ -17,8 +17,10 @@ export const ROUTE_TITLES = [
   { path: '/help/search', title: 'Help Search' },
   { path: '/help/articles/:slug', title: 'Help Article' },
   { path: '/analytics', title: 'Analytics' },
+  { path: '/organizations/:orgId/analytics', title: 'Organization Analytics' },
   { path: '/notifications', title: 'Notifications' },
   { path: '/notifications/settings', title: 'Notification Settings' },
+  { path: '/settings/privacy', title: 'Privacy & Data' },
   { path: '/__visual__/crash', title: 'Visual Test Error' },
   { path: '*', title: 'Not found' },
 ] as const

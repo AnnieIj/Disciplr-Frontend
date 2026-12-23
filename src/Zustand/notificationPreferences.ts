@@ -9,6 +9,15 @@ import {
 import { parseServerPayload, validate } from "./validateMiddleware";
 import { isValidQuietHoursRange } from "../utils/quietHours";
 import { isValidVaultRouteId } from "../utils/vaultState";
+import {
+  apiDeleteNotificationPreferences,
+  apiGetNotificationPreferences,
+  apiPutNotificationPreferences,
+  getDetectedTimeZone,
+  isValidIanaTimeZone,
+} from "../services/notificationPreferencesApi";
+import { isApiEnabled } from "../services/api";
+import { isDemoModeActive } from "../services/vaultService";
 
 export const VALID_FREQUENCIES = ["1", "2", "3", "4"] as const;
 export type NotificationFrequency = (typeof VALID_FREQUENCIES)[number];
@@ -25,6 +34,7 @@ export const PREFERENCE_DEFAULTS = {
   frequency: "1" as NotificationFrequency,
   quietHours: { enabled: false, start: "22:00", end: "07:00" } as QuietHoursPreference,
   vaultOverrides: {} as Record<string, boolean>,
+  timezone: getDetectedTimeZone(),
 };
 
 export type PreferenceFields = {
@@ -33,18 +43,24 @@ export type PreferenceFields = {
   frequency: string;
   quietHours: QuietHoursPreference;
   vaultOverrides: Record<string, boolean>;
+  timezone: string;
 };
 
 export type NotificationPreferencesState = PreferenceFields & {
   ownerKey: string | null;
   lastNonce: string | null;
+  updatedAt: string | null;
   setEmail: (value: boolean) => void;
   setPush: (value: boolean) => void;
   setFrequency: (value: string) => void;
   setQuietHours: (value: QuietHoursPreference) => void;
+  setTimezone: (value: string) => void;
   setVaultOverride: (vaultId: string, enabled: boolean) => void;
   pruneVaultOverrides: (validVaultIds: string[]) => void;
   reset: () => void;
+  syncFromServer: (isDemo?: boolean) => Promise<{ source: "server" | "local" | "skipped"; serverNewer: boolean }>;
+  saveToServer: (isDemo?: boolean) => Promise<boolean>;
+  resetOnServer: (isDemo?: boolean) => Promise<boolean>;
   applyFromServer: (payload: unknown, nonce: string) => void;
 };
 
@@ -54,8 +70,10 @@ const ALLOWED_PARTIAL_KEYS = new Set([
   "frequency",
   "quietHours",
   "vaultOverrides",
+  "timezone",
   "ownerKey",
   "lastNonce",
+  "updatedAt",
   "reset",
 ]);
 
@@ -99,6 +117,13 @@ export function sanitizePreferenceFields(
   if (typeof rec.email !== "boolean") return null;
   if (typeof rec.push !== "boolean") return null;
   if (!isFrequency(rec.frequency)) return null;
+  const timezone =
+    rec.timezone === undefined
+      ? getDetectedTimeZone()
+      : isValidIanaTimeZone(rec.timezone)
+        ? rec.timezone
+        : null;
+  if (!timezone) return null;
   if (!isQuietHoursPreference(rec.quietHours)) {
     return null;
   }
@@ -110,6 +135,7 @@ export function sanitizePreferenceFields(
     frequency: rec.frequency,
     quietHours: { ...rec.quietHours },
     vaultOverrides,
+    timezone,
   };
 }
 
@@ -174,6 +200,9 @@ function validatePrefsPartial({
       "quietHours must contain an enabled flag and a valid, non-empty HH:MM range.",
     );
   }
+  if ("timezone" in partial && !isValidIanaTimeZone(partial.timezone)) {
+    throw new BoundaryError("TAMPERED_INPUT", "timezone must be a valid IANA time zone.");
+  }
   if (
     "vaultOverrides" in partial &&
     !sanitizeVaultOverrides(partial.vaultOverrides)
@@ -196,6 +225,14 @@ function validatePrefsPartial({
         "lastNonce must be a non-empty string or null.",
       );
     }
+  }
+  if (
+    "updatedAt" in partial &&
+    partial.updatedAt !== null &&
+    (typeof partial.updatedAt !== "string" ||
+      !Number.isFinite(Date.parse(partial.updatedAt)))
+  ) {
+    throw new BoundaryError("TAMPERED_INPUT", "updatedAt must be a valid timestamp or null.");
   }
   if ("ownerKey" in partial) {
     if (
@@ -226,7 +263,7 @@ function validatePrefsPartial({
 }
 
 export function migratePreferenceState(persisted: unknown, version: number): unknown {
-  if (!persisted || typeof persisted !== "object" || version !== 0) return persisted;
+  if (!persisted || typeof persisted !== "object" || version > 1) return persisted;
   const legacy = persisted as Record<string, unknown>;
   return {
     email: legacy.email,
@@ -235,9 +272,13 @@ export function migratePreferenceState(persisted: unknown, version: number): unk
     quietHours: typeof legacy.quietHours === "string"
       ? { enabled: true, start: legacy.quietHours, end: "07:00" }
       : legacy.quietHours,
-    vaultOverrides: {},
+    vaultOverrides: version === 0 ? {} : legacy.vaultOverrides,
+    timezone: isValidIanaTimeZone(legacy.timezone)
+      ? legacy.timezone
+      : getDetectedTimeZone(),
     ownerKey: legacy.ownerKey,
     lastNonce: legacy.lastNonce,
+    updatedAt: typeof legacy.updatedAt === "string" ? legacy.updatedAt : null,
   };
 }
 
@@ -276,10 +317,18 @@ export const useNotificationPreferences = create<NotificationPreferencesState>()
         ...PREFERENCE_DEFAULTS,
         ownerKey: null,
         lastNonce: null,
+        updatedAt: null,
         setEmail: (value) => set({ email: value }),
         setPush: (value) => set({ push: value }),
         setFrequency: (value) => set({ frequency: value }),
-        setQuietHours: (value) => set({ quietHours: value }),
+        setQuietHours: (value) =>
+          set({ quietHours: value, updatedAt: new Date().toISOString() }),
+        setTimezone: (value) => {
+          if (!isValidIanaTimeZone(value)) {
+            throw new BoundaryError("TAMPERED_INPUT", "timezone must be a valid IANA time zone.");
+          }
+          set({ timezone: value, updatedAt: new Date().toISOString() });
+        },
         setVaultOverride: (vaultId, enabled) => {
           if (!isValidVaultRouteId(vaultId) || typeof enabled !== "boolean") {
             throw new BoundaryError("TAMPERED_INPUT", "Invalid vault override.");
@@ -301,7 +350,56 @@ export const useNotificationPreferences = create<NotificationPreferencesState>()
             ...PREFERENCE_DEFAULTS,
             ownerKey: getSession().address ? sessionKey() : get().ownerKey,
             lastNonce: null,
+            updatedAt: null,
           }),
+        syncFromServer: async (isDemo = false) => {
+          if (!isApiEnabled() || isDemo || isDemoModeActive()) {
+            return { source: "skipped", serverNewer: false };
+          }
+          const server = await apiGetNotificationPreferences();
+          const local = get();
+          const localTimestamp = local.updatedAt ? Date.parse(local.updatedAt) : NaN;
+          const serverTimestamp = server.updatedAt ? Date.parse(server.updatedAt) : NaN;
+
+          if (
+            Number.isFinite(localTimestamp) &&
+            (!Number.isFinite(serverTimestamp) || localTimestamp > serverTimestamp)
+          ) {
+            const saved = await apiPutNotificationPreferences({
+              timezone: local.timezone,
+              quietHours: local.quietHours,
+            });
+            set({ updatedAt: saved.updatedAt ?? local.updatedAt });
+            return { source: "local", serverNewer: false };
+          }
+
+          const serverNewer =
+            Number.isFinite(localTimestamp) &&
+            Number.isFinite(serverTimestamp) &&
+            serverTimestamp > localTimestamp;
+          set({
+            timezone: server.timezone,
+            quietHours: server.quietHours,
+            updatedAt: server.updatedAt ?? local.updatedAt,
+          });
+          return { source: "server", serverNewer };
+        },
+        saveToServer: async (isDemo = false) => {
+          if (!isApiEnabled() || isDemo || isDemoModeActive()) return false;
+          const current = get();
+          const saved = await apiPutNotificationPreferences({
+            timezone: current.timezone,
+            quietHours: current.quietHours,
+          });
+          set({ updatedAt: saved.updatedAt ?? new Date().toISOString() });
+          return true;
+        },
+        resetOnServer: async (isDemo = false) => {
+          const shouldCallApi = isApiEnabled() && !isDemo && !isDemoModeActive();
+          if (shouldCallApi) await apiDeleteNotificationPreferences();
+          get().reset();
+          return shouldCallApi;
+        },
         applyFromServer: (payload, nonce) => {
           if (typeof nonce !== "string" || nonce.length === 0) {
             throw new BoundaryError(
@@ -337,7 +435,7 @@ export const useNotificationPreferences = create<NotificationPreferencesState>()
     ),
     {
       name: "notification-preferences",
-      version: 1,
+      version: 2,
       migrate: migratePreferenceState,
       storage: createJSONStorage(() => safePreferenceStorage),
       partialize: (state) => ({
@@ -346,8 +444,10 @@ export const useNotificationPreferences = create<NotificationPreferencesState>()
         frequency: state.frequency,
         quietHours: state.quietHours,
         vaultOverrides: state.vaultOverrides,
+        timezone: state.timezone,
         ownerKey: state.ownerKey,
         lastNonce: state.lastNonce,
+        updatedAt: state.updatedAt,
       }),
       merge: (persisted, current) => {
         if (!persisted || typeof persisted !== "object") return current;
@@ -373,6 +473,11 @@ export const useNotificationPreferences = create<NotificationPreferencesState>()
             typeof rec.lastNonce === "string"
               ? rec.lastNonce
               : current.lastNonce,
+          updatedAt:
+            typeof rec.updatedAt === "string" &&
+            Number.isFinite(Date.parse(rec.updatedAt))
+              ? rec.updatedAt
+              : null,
         };
       },
     },

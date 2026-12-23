@@ -95,11 +95,10 @@ export function sortPending(
   tasks: ValidationTask[],
   key: PendingSortKey,
   dir: SortDirection,
-): ValidationTask {
+): ValidationTask[] {
   if (!Array.isArray(tasks) || tasks.length === 0) {
     return [];
   }
-
   const safeKey: PendingSortKey = isSortKey(key) ? key : 'deadline';
   const direction = dir === 'desc' ? -1 : 1;
 

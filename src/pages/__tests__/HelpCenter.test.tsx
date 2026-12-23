@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
+import { LocaleProvider } from '../../i18n'
 import HelpCenter from '../HelpCenter'
 
 function LocationDisplay() {
@@ -80,5 +81,20 @@ describe('HelpCenter', () => {
     expect(screen.getByRole('heading', { name: /0 results for “nonexistentterm12345”/i })).toHaveAttribute('aria-live', 'polite')
     expect(screen.getByText(/No articles found matching/i)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Vaults' })).toBeInTheDocument()
+  })
+
+  it('renders Spanish search label and headings when locale is es', () => {
+    render(
+      <LocaleProvider initialLocale="es">
+        <MemoryRouter initialEntries={['/help']}>
+          <Routes>
+            <Route path="/help" element={<HelpCenter />} />
+          </Routes>
+        </MemoryRouter>
+      </LocaleProvider>,
+    )
+
+    expect(screen.getByRole('searchbox', { name: /buscar artículos de ayuda/i })).toBeInTheDocument()
+    expect(screen.getByText(/Centro de ayuda/i)).toBeInTheDocument()
   })
 })

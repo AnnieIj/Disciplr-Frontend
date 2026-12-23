@@ -1,24 +1,24 @@
 import { createContext, useContext, useEffect, useReducer, useRef, ReactNode, useCallback } from 'react';
-import {
-    isAllowed,
-    setAllowed,
-    requestAccess,
-    getAddress,
-    getNetworkDetails,
-    WatchWalletChanges,
-} from '@stellar/freighter-api';
+import { defaultFreighterAdapter, type FreighterAdapter } from './freighterAdapter';
+import { useBalancePolling } from './useBalancePolling';
+import { useWalletWatcher } from './useWalletWatcher';
 import { fetchUsdcBalance } from '../utils/horizon';
-import { clearDraft as clearCreateVaultDraft } from '../utils/createVaultDraft';
+import { signIn as authSignIn, signOut as authSignOut, clearTokens as clearAuthTokens } from '../services/authSession';
+import { clearLocalWalletData } from '../utils/localWalletData';
 import { logger } from '../utils/logger';
 import {
     recordWalletTelemetry,
     classifyConnectError,
     resolveConnectTimeoutMs,
-    type ConnectErrorCode,
 } from '../utils/walletTelemetry';
 import { setDemoMode } from '../services/vaultService';
 import { resetDemoStore } from '../services/demoStore';
+import { useNotificationPreferences } from '../Zustand/notificationPreferences';
+import { useToastStore } from '../Zustand/toastStore';
 import { withTimeout, ConnectTimeoutError } from '../utils/withTimeout';
+import { env } from '../config/env';
+import { createCrossTabChannel, type CrossTabChannel, type CrossTabMessage } from '../utils/crossTab';
+import { addBreadcrumb } from '../utils/breadcrumbs';
 
 export type WalletNetwork = 'TESTNET' | 'PUBLIC';
 export type BalanceStatus = 'idle' | 'loading' | 'success' | 'no_trustline' | 'error';
@@ -212,7 +212,7 @@ const normalizeNetwork = (networkName: string): WalletNetwork => {
     return networkName === 'PUBLIC' ? 'PUBLIC' : 'TESTNET';
 };
 
-export function WalletProvider({ children }: { children: ReactNode }) {
+export function WalletProvider({ children, adapter = defaultFreighterAdapter }: { children: ReactNode; adapter?: FreighterAdapter }) {
     const [state, dispatch] = useReducer(walletReducer, undefined, getInitialState);
     const operationSeqRef = useRef(0);
     const connectInFlightRef = useRef<Promise<boolean> | null>(null);
@@ -226,12 +226,65 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     const demoModeRef = useRef(state.isDemo);
     const lastKnownAddressRef = useRef<string | null>(demoModeRef.current ? DEMO_ADDRESS : null);
     const lastKnownNetworkRef = useRef<WalletNetwork | null>(demoModeRef.current ? DEMO_NETWORK : null);
+    const crossTabChannelRef = useRef<CrossTabChannel<CrossTabMessage> | null>(null);
+    const statusRef = useRef(state.status);
+    statusRef.current = state.status;
 
     // Keep vaultService demo routing synced with state.isDemo
     useEffect(() => {
         demoModeRef.current = state.isDemo;
         setDemoMode(state.isDemo);
     }, [state.isDemo]);
+
+    useEffect(() => {
+        if (
+            state.sessionStatus !== 'authenticated' ||
+            !state.address ||
+            state.isDemo
+        ) {
+            return;
+        }
+        let active = true;
+        void useNotificationPreferences.getState().syncFromServer(state.isDemo).then((result) => {
+            if (!active || !result.serverNewer) return;
+            const noticeKey = 'disciplr:notification-preferences:server-newer-notice';
+            try {
+                if (window.localStorage.getItem(noticeKey) === 'true') return;
+                useToastStore.getState().push({
+                    message: 'Notification preferences were updated from your account.',
+                    variant: 'info',
+                    idempotencyKey: noticeKey,
+                });
+                window.localStorage.setItem(noticeKey, 'true');
+            } catch (error) {
+                logger.warn('Unable to save notification preference sync notice state.', error);
+            }
+        }).catch((error: unknown) => {
+            if (active) logger.warn('Unable to sync notification preferences.', error);
+        });
+        return () => {
+            active = false;
+        };
+    }, [state.address, state.sessionStatus, state.isDemo]);
+
+    // Breadcrumbs (#1806): wallet connect/disconnect/error transitions.
+    // Only the event kind is recorded - never the address or network details.
+    const previousWalletStatusRef = useRef(state.status);
+    useEffect(() => {
+        const previous = previousWalletStatusRef.current;
+        previousWalletStatusRef.current = state.status;
+        if (previous === state.status) return;
+        if (state.status === 'connected') {
+            addBreadcrumb({
+                kind: 'wallet',
+                message: state.isDemo ? 'wallet connected (demo)' : 'wallet connected',
+            });
+        } else if (state.status === 'error') {
+            addBreadcrumb({ kind: 'wallet', message: 'wallet connection failed' });
+        } else if (state.status === 'disconnected' && previous === 'connected') {
+            addBreadcrumb({ kind: 'wallet', message: 'wallet disconnected' });
+        }
+    }, [state.status, state.isDemo]);
 
     const fetchNetworkAndBalance = useCallback(
         async (pubKey: string, providedSeq?: number, knownNetwork?: WalletNetwork) => {
@@ -247,7 +300,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
             try {
                 let activeNetwork = knownNetwork;
                 if (!activeNetwork) {
-                    const netDetails = await getNetworkDetails();
+                    const netDetails = await adapter.getNetworkDetails();
                     if (controller.signal.aborted || seq !== operationSeqRef.current) return;
                     if (netDetails.error || !netDetails.network) {
                         throw new Error('Unable to determine wallet network.');
@@ -294,21 +347,21 @@ export function WalletProvider({ children }: { children: ReactNode }) {
             }
             dispatch({ type: 'RESTORE_START' });
 
-            const allowed = await isAllowed();
+            const allowed = await adapter.isAllowed();
             if (seq !== operationSeqRef.current || demoModeRef.current) return;
             if (allowed.error || !allowed.isAllowed) {
                 dispatch({ type: 'RESTORE_ABORT' });
                 return;
             }
 
-            const { address: pubKey, error: addrError } = await getAddress();
+            const { address: pubKey, error: addrError } = await adapter.getAddress();
             if (seq !== operationSeqRef.current || demoModeRef.current) return;
             if (!pubKey || addrError) {
                 dispatch({ type: 'RESTORE_ABORT' });
                 return;
             }
 
-            const netDetails = await getNetworkDetails();
+            const netDetails = await adapter.getNetworkDetails();
             if (seq !== operationSeqRef.current || demoModeRef.current) return;
             if (netDetails.error || !netDetails.network) {
                 dispatch({ type: 'RESTORE_ABORT' });
@@ -320,6 +373,11 @@ export function WalletProvider({ children }: { children: ReactNode }) {
             lastKnownNetworkRef.current = activeNetwork;
             dispatch({ type: 'CONNECT_SUCCESS', payload: { address: pubKey, network: activeNetwork } });
             await fetchNetworkAndBalance(pubKey, seq, activeNetwork);
+            if (!demoModeRef.current) {
+                void authSignIn(pubKey).catch(() => {
+                    // Leave session anonymous on auth failure; protected API calls will 401.
+                });
+            }
         } catch (err) {
             if (seq !== operationSeqRef.current || demoModeRef.current) return;
             logger.error('Check connection error', err);
@@ -344,73 +402,65 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     }, [checkConnection]);
 
     // Watch Freighter for account/network changes instead of polling getAddress.
-    useEffect(() => {
-        if (!state.address || demoModeRef.current) return;
+    const handleWalletChange = useCallback((address: string, network: string) => {
+        if (!isMountedRef.current || demoModeRef.current || !lastKnownAddressRef.current) return;
 
-        const watcher = new WatchWalletChanges(WALLET_WATCH_INTERVAL);
-        watcher.watch(({ address, network, error }) => {
-            if (!isMountedRef.current || demoModeRef.current || !lastKnownAddressRef.current) return;
-            if (error || !address) return;
+        const activeNetwork = normalizeNetwork(network);
+        const addressChanged = address !== lastKnownAddressRef.current;
+        const networkChanged = activeNetwork !== lastKnownNetworkRef.current;
+        if (!addressChanged && !networkChanged) return;
 
-            const activeNetwork = normalizeNetwork(network);
-            const addressChanged = address !== lastKnownAddressRef.current;
-            const networkChanged = activeNetwork !== lastKnownNetworkRef.current;
+        if (addressChanged) {
+            lastKnownAddressRef.current = address;
+            dispatch({ type: 'UPDATE_ADDRESS', payload: { address } });
+        }
+        if (networkChanged) {
+            lastKnownNetworkRef.current = activeNetwork;
+            dispatch({ type: 'UPDATE_NETWORK', payload: { network: activeNetwork } });
+        }
 
-            if (!addressChanged && !networkChanged) return;
+        void fetchNetworkAndBalance(address, undefined, activeNetwork);
+    }, [fetchNetworkAndBalance]);
+                // Best-effort logout + wipe tokens for the previous session before switching.
+                void authSignOut();
+                // Re-bind session for the new address (demo mode never calls /auth/*).
+                if (!demoModeRef.current) {
+                    void authSignIn(address).catch(() => {
+                        // sign-in failure leaves session anonymous; API calls will surface 401.
+                    });
+                }
 
-            if (addressChanged) {
-                lastKnownAddressRef.current = address;
-                dispatch({ type: 'UPDATE_ADDRESS', payload: { address } });
-            }
-            if (networkChanged) {
-                lastKnownNetworkRef.current = activeNetwork;
-                dispatch({ type: 'UPDATE_NETWORK', payload: { network: activeNetwork } });
-            }
-
-            void fetchNetworkAndBalance(address, undefined, activeNetwork);
-        });
-
-        return () => {
-            watcher.stop();
-        };
-    }, [state.address, fetchNetworkAndBalance]);
+    useWalletWatcher({
+        enabled: !!state.address && !state.isDemo,
+        intervalMs: WALLET_WATCH_INTERVAL,
+        initialAddress: state.address,
+        initialNetwork: state.network,
+        onAccountChange: handleWalletChange,
+    });
 
     // Standard balance refresh, paused while the tab is hidden.
-    useEffect(() => {
+    const refreshBalance = useCallback(() => {
         if (!state.address || demoModeRef.current) return;
-        const address = state.address;
-
-        const refresh = () => {
-            if (document.hidden) return;
-            void fetchNetworkAndBalance(address);
-        };
-
-        const id = setInterval(refresh, BALANCE_REFRESH_INTERVAL);
-
-        const onVisibilityChange = () => {
-            if (!document.hidden) {
-                refresh();
-            }
-        };
-        document.addEventListener('visibilitychange', onVisibilityChange);
-
-        return () => {
-            clearInterval(id);
-            document.removeEventListener('visibilitychange', onVisibilityChange);
-        };
+        void fetchNetworkAndBalance(state.address);
     }, [state.address, fetchNetworkAndBalance]);
+
+    useBalancePolling({
+        enabled: !!state.address && !state.isDemo,
+        intervalMs: BALANCE_REFRESH_INTERVAL,
+        onTick: refreshBalance,
+    });
 
     const performConnect = useCallback(async (attempt: number): Promise<boolean> => {
         const seq = ++operationSeqRef.current;
         const startedAt = Date.now();
         connectStartTsRef.current = startedAt;
         dispatch({ type: 'CONNECT_START' });
-        const timeoutMs = resolveConnectTimeoutMs(import.meta.env.VITE_WALLET_CONNECT_TIMEOUT_MS);
+        const timeoutMs = resolveConnectTimeoutMs(env.walletConnectTimeoutMs);
         let wasTimedOut = false;
 
         try {
             const connected = await withTimeout((async () => {
-                await setAllowed();
+                await adapter.setAllowed();
                 if (seq !== operationSeqRef.current) return false;
 
                 const access = await requestAccess();
@@ -430,7 +480,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
                     return false;
                 }
 
-                const { address: pubKey, error: addrError } = await getAddress();
+                const { address: pubKey, error: addrError } = await adapter.getAddress();
                 if (seq !== operationSeqRef.current) return false;
 
                 if (!pubKey || addrError) {
@@ -461,6 +511,11 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 
                 dispatch({ type: 'CONNECT_SUCCESS', payload: { address: pubKey, network: activeNetwork } });
                 await fetchNetworkAndBalance(pubKey, seq, activeNetwork);
+                if (!demoModeRef.current) {
+                    void authSignIn(pubKey).catch(() => {
+                        // Leave session anonymous on auth failure; protected API calls will 401.
+                    });
+                }
                 recordWalletTelemetry({
                     event: 'wallet.connect.success',
                     ts: Date.now(),
@@ -563,7 +618,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         });
     }, []);
 
-    const disconnect = useCallback(() => {
+    const performDisconnect = useCallback((broadcast: boolean) => {
         demoModeRef.current = false;
         setDemoMode(false);
         resetDemoStore();
@@ -575,13 +630,39 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         connectStartTsRef.current = null;
         localStorage.setItem(WALLET_DISCONNECTED_KEY, 'true');
         persistDemoSession(false);
-        // The disconnecting wallet's Create Vault draft must not outlive the
-        // session, and must never be offered to whichever wallet connects next.
-        clearCreateVaultDraft(lastKnownAddressRef.current);
+        // Clear wallet-scoped local data for the disconnecting wallet.
+        clearLocalWalletData(lastKnownAddressRef.current);
         lastKnownAddressRef.current = null;
         lastKnownNetworkRef.current = null;
+        void authSignOut();
         dispatch({ type: 'DISCONNECT' });
+        if (broadcast) {
+            crossTabChannelRef.current?.publish({ type: 'wallet:disconnected' });
+        }
     }, []);
+
+    const disconnect = useCallback(() => {
+        performDisconnect(true);
+    }, [performDisconnect]);
+
+    // Keep wallet state in sync across tabs. A remote disconnect is applied
+    // locally without re-broadcasting, so tabs can never ping-pong.
+    useEffect(() => {
+        const channel = createCrossTabChannel<CrossTabMessage>('wallet');
+        crossTabChannelRef.current = channel;
+        const unsubscribe = channel.subscribe((message) => {
+            if (message.type !== 'wallet:disconnected') return;
+            if (statusRef.current === 'disconnected') return;
+            performDisconnect(false);
+        });
+        return () => {
+            unsubscribe();
+            channel.close();
+            if (crossTabChannelRef.current === channel) {
+                crossTabChannelRef.current = null;
+            }
+        };
+    }, [performDisconnect]);
 
     // Demo mode: lets visitors without Freighter explore the app on testnet with a built-in account.
     const connectDemo = useCallback(() => {
@@ -600,6 +681,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 
     const resetDemo = useCallback(() => {
         resetDemoStore();
+        clearAuthTokens();
         // Trigger re-render or notification if needed
         if (demoModeRef.current) {
             dispatch({ type: 'DEMO_CONNECT' });

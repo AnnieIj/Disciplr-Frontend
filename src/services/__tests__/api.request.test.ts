@@ -1,11 +1,24 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ApiError,
+  apiListActivity,
+  apiListTransactions,
   apiListVaults,
   apiStats,
   getRawApiBase,
+  walletHeaders,
 } from "../api";
 import { useConnectivityStore } from "../connectivity";
+import {
+  __resetSessionForTests,
+  __setSessionForTests,
+} from "../../Zustand/sessionBoundary";
+import { setDemoMode } from "../demoMode";
+import { logger } from "../../utils/logger";
+import type { WalletNetwork } from "../../context/WalletContext";
+
+const VALID_STELLAR_ADDRESS =
+  "GA7QYNF7SOWQ3GLR2BGMZEHXAVIRZA4KVWLTJJFC7MGXUA74P7UJVSGZ";
 
 describe("api request()", () => {
   let fetchMock: ReturnType<typeof vi.fn>;
@@ -26,6 +39,8 @@ describe("api request()", () => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
     useConnectivityStore.getState().reset();
+    __resetSessionForTests();
+    setDemoMode(false);
   });
 
   it("throws ApiError with status 0 and 'API not configured' when VITE_API is unset", async () => {
@@ -182,5 +197,163 @@ describe("api request()", () => {
         headers: { "content-type": "application/json" },
       }),
     );
+  });
+
+  it("sends x-network-id: testnet and x-wallet-address for a connected TESTNET session on /transactions", async () => {
+    __setSessionForTests({
+      address: VALID_STELLAR_ADDRESS,
+      network: "TESTNET",
+    });
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve({ data: [] }),
+    });
+
+    await apiListTransactions();
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://api.test/transactions",
+      expect.objectContaining({
+        headers: {
+          "content-type": "application/json",
+          "x-wallet-address": VALID_STELLAR_ADDRESS,
+          "x-network-id": "testnet",
+        },
+      }),
+    );
+  });
+
+  it("sends x-network-id: mainnet for a connected PUBLIC session and omits headers on /vaults in apiListActivity", async () => {
+    __setSessionForTests({
+      address: VALID_STELLAR_ADDRESS,
+      network: "PUBLIC",
+    });
+    fetchMock
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve({ data: [] }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve({ data: [] }),
+      });
+
+    await apiListActivity();
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://api.test/transactions",
+      expect.objectContaining({
+        headers: {
+          "content-type": "application/json",
+          "x-wallet-address": VALID_STELLAR_ADDRESS,
+          "x-network-id": "mainnet",
+        },
+      }),
+    );
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://api.test/vaults",
+      expect.objectContaining({
+        headers: { "content-type": "application/json" },
+      }),
+    );
+  });
+
+  it("sends neither wallet header when disconnected", async () => {
+    __resetSessionForTests();
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve({ data: [] }),
+    });
+
+    await apiListTransactions();
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://api.test/transactions",
+      expect.objectContaining({
+        headers: { "content-type": "application/json" },
+      }),
+    );
+  });
+
+  it("omits wallet headers in demo mode and fixture mode", () => {
+    __setSessionForTests({
+      address: VALID_STELLAR_ADDRESS,
+      network: "TESTNET",
+    });
+
+    setDemoMode(true);
+    expect(walletHeaders()).toEqual({});
+
+    setDemoMode(false);
+    vi.stubEnv("VITE_API", "");
+    expect(walletHeaders()).toEqual({});
+  });
+
+  it("omits x-wallet-address when invalid and x-network-id when unknown", () => {
+    __setSessionForTests({
+      address: "not-a-stellar-address",
+      network: "TESTNET",
+    });
+    expect(walletHeaders()).toEqual({ "x-network-id": "testnet" });
+
+    __setSessionForTests({
+      address: VALID_STELLAR_ADDRESS,
+      network: "FUTURENET" as WalletNetwork,
+    });
+    expect(walletHeaders()).toEqual({
+      "x-wallet-address": VALID_STELLAR_ADDRESS,
+    });
+  });
+
+  it("maps a 400 wrong-network response to the network mismatch message", async () => {
+    __setSessionForTests({
+      address: VALID_STELLAR_ADDRESS,
+      network: "PUBLIC",
+    });
+    fetchMock.mockResolvedValueOnce({
+      ok: false,
+      status: 400,
+      json: () =>
+        Promise.resolve({ error: "Invalid network identifier (wrong-network)" }),
+    });
+
+    await expect(apiListTransactions()).rejects.toSatisfy(
+      (err: unknown) =>
+        err instanceof ApiError &&
+        err.status === 400 &&
+        err.message.includes("Wrong wallet network.") &&
+        err.message.includes("Mainnet") &&
+        err.message.includes("Testnet"),
+    );
+  });
+
+  it("never logs wallet or network headers when building or sending requests", async () => {
+    const infoSpy = vi.spyOn(logger, "info").mockImplementation(() => {});
+    const warnSpy = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const errorSpy = vi.spyOn(logger, "error").mockImplementation(() => {});
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+
+    __setSessionForTests({
+      address: VALID_STELLAR_ADDRESS,
+      network: "TESTNET",
+    });
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve({ data: [] }),
+    });
+
+    await apiListTransactions();
+
+    for (const spy of [infoSpy, warnSpy, errorSpy, logSpy]) {
+      const serialized = JSON.stringify(spy.mock.calls);
+      expect(serialized).not.toContain("x-wallet-address");
+      expect(serialized).not.toContain("x-network-id");
+      expect(serialized).not.toContain(VALID_STELLAR_ADDRESS);
+    }
   });
 });

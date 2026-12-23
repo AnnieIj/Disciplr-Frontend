@@ -69,11 +69,6 @@ function getStoredPreference(): UserPreference | null {
   return null;
 }
 
-function resolveTheme(preference: UserPreference): Theme {
-  if (preference === 'system') return getSystemTheme();
-  return preference;
-}
-
 const THEME_COLORS: Record<Theme, string> = {
   light: '#F9FAFB',
   dark: '#111827',

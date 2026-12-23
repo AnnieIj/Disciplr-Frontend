@@ -1,37 +1,49 @@
 import { ArrowDownRight, ArrowUpRight, DollarSign } from 'lucide-react'
 import type { AnalyticsSeriesColors } from '../analyticsTheme'
+import { useT } from '../../i18n'
+import { formatCurrency, formatNumber, formatPercent } from '../../utils/format'
 import { Card, SectionTitle } from './AnalyticsPrimitives'
 
 export function CapitalFlowSection({ seriesColors }: { seriesColors: AnalyticsSeriesColors }) {
+  const t = useT()
+  const amountValue = (amount: number) =>
+    t('analytics.vaultAnalytics.amountValue', { amount: formatCurrency(amount) })
+
   return (
     <div className="analytics-section">
-      <SectionTitle>Capital Flow</SectionTitle>
+      <SectionTitle>{t('analytics.capitalFlow.title')}</SectionTitle>
       <div className="flow-grid">
         <Card>
           <div className="flow-head">
             <ArrowUpRight size={17} color={seriesColors.success} />
-            <span className="flow-label">Released to Success</span>
+            <span className="flow-label">{t('analytics.capitalFlow.released')}</span>
           </div>
-          <div className="flow-value an-text-success">$8,750 USDC</div>
-          <div className="flow-caption">Paid out to 14 success addresses</div>
+          <div className="flow-value an-text-success">{amountValue(8750)}</div>
+          <div className="flow-caption">
+            {t('analytics.capitalFlow.releasedCaption', { count: formatNumber(14) })}
+          </div>
         </Card>
 
         <Card>
           <div className="flow-head">
             <ArrowDownRight size={17} color={seriesColors.failed} />
-            <span className="flow-label">Redirected on Failure</span>
+            <span className="flow-label">{t('analytics.capitalFlow.redirected')}</span>
           </div>
-          <div className="flow-value an-text-failed">$2,400 USDC</div>
-          <div className="flow-caption">Sent to 4 failure destinations</div>
+          <div className="flow-value an-text-failed">{amountValue(2400)}</div>
+          <div className="flow-caption">
+            {t('analytics.capitalFlow.redirectedCaption', { count: formatNumber(4) })}
+          </div>
         </Card>
 
         <Card>
           <div className="flow-head">
             <DollarSign size={17} color="var(--muted)" />
-            <span className="flow-label">Fee Summary</span>
+            <span className="flow-label">{t('analytics.capitalFlow.feeSummary')}</span>
           </div>
-          <div className="flow-value">$124 USDC</div>
-          <div className="flow-caption">1% platform fee on all vaults</div>
+          <div className="flow-value">{amountValue(124)}</div>
+          <div className="flow-caption">
+            {t('analytics.capitalFlow.feeCaption', { percent: formatPercent(1) })}
+          </div>
         </Card>
       </div>
     </div>

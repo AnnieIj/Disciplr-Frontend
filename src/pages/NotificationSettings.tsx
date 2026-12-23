@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Text } from "@/components/Text";
 import { Switch } from "../components/Switch";
 import { useNotificationPreferences } from "../Zustand/Store";
 import { useWallet } from "../context/WalletContext";
 import { listVaults } from "../services/vaultService";
+import { ApiError } from "../services/api";
 import type { Vault } from "../types/vault";
+import { useT } from "../i18n";
 import { isValidQuietHoursRange, isQuietHoursActive } from "../utils/quietHours";
 import {
   getNotificationPermission,
@@ -21,8 +23,17 @@ type Frequency = (typeof ALLOWED_FREQUENCIES)[number];
 const isAllowedFrequency = (value: unknown): value is Frequency =>
   typeof value === "string" && (ALLOWED_FREQUENCIES as readonly string[]).includes(value);
 
+function getTimeZoneOptions(selected: string): string[] {
+  const intl = Intl as typeof Intl & {
+    supportedValuesOf?: (key: "timeZone") => string[];
+  };
+  const available = intl.supportedValuesOf?.("timeZone") ?? ["UTC"];
+  return [...new Set([selected, ...available])].sort((a, b) => a.localeCompare(b));
+}
+
 export default function NotificationSettings() {
-  const { address } = useWallet();
+  const { address, isDemo } = useWallet();
+  const t = useT();
   const {
     email: emailNotification,
     push: pushNotification,
@@ -32,11 +43,17 @@ export default function NotificationSettings() {
     setPush: setPushNotification,
     setFrequency,
     setQuietHours,
+    timezone,
+    setTimezone,
     vaultOverrides,
     setVaultOverride,
     pruneVaultOverrides,
-    reset,
+    saveToServer,
+    resetOnServer,
   } = useNotificationPreferences();
+  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "failed">("idle");
+  const [timezoneError, setTimezoneError] = useState<string | null>(null);
+  const timeZoneOptions = useMemo(() => getTimeZoneOptions(timezone), [timezone]);
 
   // Authorization/validation invariant: the persisted frequency must be one of
   // the known options. If it is not (stale state, tampering, partial write),
@@ -51,6 +68,10 @@ export default function NotificationSettings() {
   useEffect(() => {
     setQuietDraft(null);
   }, [quietHours.start, quietHours.end]);
+  useEffect(() => {
+    setSaveState("idle");
+    setTimezoneError(null);
+  }, [timezone, quietHours.enabled, quietHours.start, quietHours.end]);
   const quietHoursActive = useMemo(
     () => quietHours.enabled && isQuietHoursActive(new Date(), quietStartValue, quietEndValue),
     [quietHours.enabled, quietStartValue, quietEndValue]
@@ -103,11 +124,9 @@ export default function NotificationSettings() {
     getNotificationPermission()
   );
   const notificationsSupported = permission !== "unsupported";
-  const [pushHint, setPushHint] = useState<string | null>(
-    notificationsSupported
-      ? null
-      : "This browser does not support desktop notifications, so push delivery is unavailable."
-  );
+  const [pushHint, setPushHint] = useState<
+    "unsupported" | "blocked" | null
+  >(notificationsSupported ? null : "unsupported");
   const [permissionPending, setPermissionPending] = useState(false);
 
   const handlePushChange = useCallback(
@@ -129,11 +148,7 @@ export default function NotificationSettings() {
           return;
         }
         setPushNotification(false);
-        setPushHint(
-          result === "unsupported"
-            ? "This browser does not support desktop notifications, so push delivery is unavailable."
-            : "Desktop notifications are blocked for this site. Allow them in your browser's site settings, then turn Push Notification back on."
-        );
+        setPushHint(result === "unsupported" ? "unsupported" : "blocked");
       } finally {
         setPermissionPending(false);
       }
@@ -141,9 +156,32 @@ export default function NotificationSettings() {
     [permissionPending, setPushNotification]
   );
 
-  function handleReset() {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!quietRangeIsValid) return;
+    setSaveState("saving");
+    setTimezoneError(null);
+    try {
+      await saveToServer(isDemo);
+      setSaveState("saved");
+    } catch (error) {
+      setSaveState("failed");
+      if (error instanceof ApiError && error.status === 400) {
+        setTimezoneError("The server rejected this time zone. Choose a valid time zone and try again.");
+      }
+    }
+  }
+
+  async function handleReset() {
     setQuietDraft(null);
-    reset();
+    setSaveState("saving");
+    setTimezoneError(null);
+    try {
+      await resetOnServer(isDemo);
+      setSaveState("saved");
+    } catch {
+      setSaveState("failed");
+    }
   }
 
   return (
@@ -152,15 +190,15 @@ export default function NotificationSettings() {
         className="w-full rounded-md px-3 py-3 notification-settings-panel"
         style={{ zIndex: 'var(--z-index-base)' }}
       >
-        <Text role="title" as="h2">Notification Settings</Text>
-        <div>
+        <form onSubmit={handleSubmit}>
+        <Text role="title" as="h2">{t("notifications.settings.title")}</Text>
           <div className="grid grid-cols-2 justify-center items-center mt-5">
             <Text role="body" as="p">
-              Email Notification
+              {t("notifications.settings.email")}
             </Text>
             <div className="flex flex-col items-end justify-end gap-4">
               <Switch
-                label="Email Notification"
+                label={t("notifications.settings.email")}
                 checked={emailNotification ?? false}
                 onChange={setEmailNotification}
               />
@@ -168,11 +206,11 @@ export default function NotificationSettings() {
           </div>
           <div className="grid grid-cols-2 justify-center items-center mt-5">
             <Text role="body" as="p">
-              Push Notification
+              {t("notifications.settings.push")}
             </Text>
             <div className="flex flex-col items-end justify-end gap-4">
               <Switch
-                label="Push Notification"
+                label={t("notifications.settings.push")}
                 checked={pushNotification ?? false}
                 onChange={handlePushChange}
                 disabled={!notificationsSupported}
@@ -183,7 +221,9 @@ export default function NotificationSettings() {
                   role="status"
                   data-testid="push-notification-hint"
                 >
-                  {pushHint}
+                  {pushHint === "unsupported"
+                    ? t("notifications.settings.pushUnsupported")
+                    : t("notifications.settings.pushBlocked")}
                 </p>
               )}
             </div>
@@ -191,7 +231,7 @@ export default function NotificationSettings() {
           <div className="flex justify-between items-center mt-5">
             <label htmlFor="notification-frequency">
               <Text role="body" as="span">
-                Notification Frequency
+                {t("notifications.settings.frequencyLabel")}
               </Text>
             </label>
             <select
@@ -202,20 +242,53 @@ export default function NotificationSettings() {
               id="notification-frequency"
               aria-invalid={!frequencyIsValid}
             >
-              <option value="" disabled hidden>Not set</option>
-              <option value="1">Occurrence</option>
-              <option value="2">Daily</option>
-              <option value="3">Weekly</option>
-              <option value="4">Never</option>
+              <option value="" disabled hidden>
+                {t("notifications.settings.frequencyNotSet")}
+              </option>
+              <option value="1">
+                {t("notifications.settings.frequencyOccurrence")}
+              </option>
+              <option value="2">
+                {t("notifications.settings.frequencyDaily")}
+              </option>
+              <option value="3">
+                {t("notifications.settings.frequencyWeekly")}
+              </option>
+              <option value="4">
+                {t("notifications.settings.frequencyNever")}
+              </option>
             </select>
           </div>
+          <div className="flex justify-between items-center mt-5">
+            <label htmlFor="notification-timezone">
+              <Text role="body" as="span">Time Zone</Text>
+            </label>
+            <select
+              className="w-[200px] notification-settings-field"
+              id="notification-timezone"
+              name="notification-timezone"
+              value={timezone}
+              aria-invalid={timezoneError !== null}
+              aria-describedby={timezoneError ? "notification-timezone-error" : undefined}
+              onChange={(event) => setTimezone(event.target.value)}
+            >
+              {timeZoneOptions.map((zone) => (
+                <option key={zone} value={zone}>{zone}</option>
+              ))}
+            </select>
+          </div>
+          {timezoneError && (
+            <p id="notification-timezone-error" role="alert" className="mt-2 text-sm text-red-600">
+              {timezoneError}
+            </p>
+          )}
           <div className="mt-5">
             <div className="flex items-center justify-between gap-4">
               <Text role="body" as="span">
-                Quiet Hours
+                {t("notifications.settings.quietHours")}
               </Text>
               <Switch
-                label="Enable Quiet Hours"
+                label={t("notifications.settings.enableQuietHours")}
                 checked={quietHours.enabled}
                 onChange={(enabled) => setQuietHours({ ...quietHours, enabled })}
               />
@@ -228,8 +301,8 @@ export default function NotificationSettings() {
                 aria-live="polite"
               >
                 {quietHoursActive
-                  ? "Quiet hours active now"
-                  : "Quiet hours inactive"}
+                  ? t("notifications.settings.quietHoursActiveNow")
+                  : t("notifications.settings.quietHoursInactive")}
               </span>
             </div>
             <div className="mt-3">
@@ -238,7 +311,7 @@ export default function NotificationSettings() {
                   className="notification-settings-field"
                   type="time"
                   id="quiet-start"
-                  aria-label="Quiet Hours Start"
+                  aria-label={t("notifications.settings.quietHoursStart")}
                   aria-invalid={!quietRangeIsValid}
                   value={quietStartValue}
                   onChange={(e) => updateQuietRange(e.target.value, quietEndValue)}
@@ -249,7 +322,7 @@ export default function NotificationSettings() {
                   className="notification-settings-field"
                   type="time"
                   id="quiet-end"
-                  aria-label="Quiet Hours End"
+                  aria-label={t("notifications.settings.quietHoursEnd")}
                   aria-invalid={!quietRangeIsValid}
                   value={quietEndValue}
                   onChange={(e) => updateQuietRange(quietStartValue, e.target.value)}
@@ -257,31 +330,57 @@ export default function NotificationSettings() {
               </label>
               {!quietRangeIsValid && (
                 <p role="alert" className="mt-2 text-sm text-red-600">
-                  Start and end times must be different.
+                  {t("notifications.settings.quietHoursInvalid")}
                 </p>
               )}
             </div>
           </div>
           <div className="flex justify-end items-center mt-5">
             <button
+              type="button"
               className="px-4 py-2 font-medium rounded transition notification-settings-reset"
               onClick={handleReset}
+              disabled={saveState === "saving"}
             >
-              Reset Preferences
+              {t("notifications.settings.reset")}
             </button>
           </div>
-        </div>
+          <div className="flex justify-end items-center gap-3 mt-4">
+            <span role={saveState === "failed" ? "alert" : "status"} aria-live="polite">
+              {saveState === "saving" && "Saving..."}
+              {saveState === "saved" && "Saved"}
+              {saveState === "failed" && "Failed to save preferences. Your edits are still here."}
+            </span>
+            <button
+              type="submit"
+              className="px-4 py-2 font-medium rounded transition notification-settings-reset"
+              disabled={saveState === "saving" || !quietRangeIsValid}
+            >
+              Save Preferences
+            </button>
+          </div>
+          </form>
       </div>
 
       <div 
         className="w-full rounded-md px-3 py-3 mt-5 notification-settings-panel"
         style={{ zIndex: 'var(--z-index-base)' }}
       >
-        <Text role="title" as="h2">Vault Notifications</Text>
-        {vaultsLoading && <p role="status" className="mt-5">Loading vaults...</p>}
-        {vaultsError && <p role="alert" className="mt-5">Vaults could not be loaded.</p>}
+        <Text role="title" as="h2">
+          {t("notifications.settings.vaultTitle")}
+        </Text>
+        {vaultsLoading && (
+          <p role="status" className="mt-5">
+            {t("notifications.settings.vaultsLoading")}
+          </p>
+        )}
+        {vaultsError && (
+          <p role="alert" className="mt-5">
+            {t("notifications.settings.vaultsError")}
+          </p>
+        )}
         {!vaultsLoading && !vaultsError && vaults.length === 0 && (
-          <p className="mt-5">No vaults found.</p>
+          <p className="mt-5">{t("notifications.settings.vaultsEmpty")}</p>
         )}
         {!vaultsLoading && !vaultsError && vaults.map((v) => (
           <div
@@ -293,7 +392,7 @@ export default function NotificationSettings() {
             </Text>
             <div className="flex flex-col items-end justify-end gap-4">
               <Switch
-                label={`${v.name} notifications`}
+                label={t("notifications.settings.vaultToggle", { name: v.name })}
                 checked={vaultOverrides[v.id] ?? false}
                 onChange={(checked) => setVaultOverride(v.id, checked)}
               />

@@ -4,6 +4,11 @@ import { Text } from "../components/Text";
 import Skeleton from "../components/Skeleton";
 import Breadcrumb from "../components/Breadcrumb";
 import { Pagination } from "../components/Pagination";
+import {
+  SortableHeader,
+  SortLiveRegion,
+  formatSortAnnouncement,
+} from "../components/SortableHeader";
 import { useWallet } from "../context/WalletContext";
 import { getVault, getTransactions } from "../services/vaultService";
 import { isValidVaultRouteId } from "../utils/vaultState";
@@ -13,7 +18,12 @@ import { formatUsdc } from "../utils/format";
 import { computeTxTotals } from "../utils/txTotals";
 import { paginate } from "../utils/paginate";
 import { readValidationHistoryPageSize } from "../utils/pageSizePref";
-import { sortTransactions } from "../utils/sortTransactions";
+import {
+  sortTransactions,
+  type TransactionSortDir,
+  type TransactionSortKey,
+} from "../utils/sortTransactions";
+import { TRANSACTION_SORT_KEYS } from "../utils/transactionsQuery";
 import { exportTransactionsCsv, buildVaultTransactionsFilename } from "../utils/csv";
 import type { Vault, VaultTransaction } from "../types/vault";
 import { InvalidIdView, NotFoundView } from "../components/vault/VaultStateViews";
@@ -42,22 +52,34 @@ function parsePageParam(value: string | null): number {
   return Number.isInteger(parsed) && parsed > 0 ? parsed : 1;
 }
 
+function parseSortKey(value: string | null): TransactionSortKey {
+  return value && (TRANSACTION_SORT_KEYS as readonly string[]).includes(value)
+    ? (value as TransactionSortKey)
+    : "timestamp";
+}
+
+function parseSortDir(value: string | null): TransactionSortDir {
+  return value === "asc" || value === "desc" ? value : "desc";
+}
+
 export default function VaultTransactions() {
   const { id } = useParams<{ id: string }>();
   const { network } = useWallet();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  // Page lives in the URL so it survives refreshes and back/forward.
+  // Page and sort live in the URL so they survive refreshes and back/forward.
   const page = parsePageParam(searchParams.get("page"));
+  const sortKey = parseSortKey(searchParams.get("sort"));
+  const sortDir = parseSortDir(searchParams.get("dir"));
 
   const [loading, setLoading] = useState(true);
   const [vault, setVault] = useState<Vault | null>(null);
   const [transactions, setTransactions] = useState<VaultTransaction[]>([]);
   const [notFound, setNotFound] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [sortOrder, setSortOrder] = useState<"desc" | "asc">("desc");
   const [pageSize] = useState(() => readValidationHistoryPageSize());
   const [exportStatus, setExportStatus] = useState("");
+  const [sortAnnouncement, setSortAnnouncement] = useState("");
 
   const isValidId = isValidVaultRouteId(id);
 
@@ -102,8 +124,8 @@ export default function VaultTransactions() {
   }, [vault?.name]);
 
   const sortedTransactions = useMemo(
-    () => sortTransactions(transactions, "timestamp", sortOrder),
-    [transactions, sortOrder],
+    () => sortTransactions(transactions, sortKey, sortDir),
+    [transactions, sortKey, sortDir],
   );
 
   const totals = useMemo(() => computeTxTotals(transactions), [transactions]);
@@ -132,21 +154,38 @@ export default function VaultTransactions() {
     }
   }, [sortedTransactions.length, page, pagination.currentPage, goToPage]);
 
-  const handleToggleSort = () => {
-    setSortOrder((prev) => (prev === "desc" ? "asc" : "desc"));
-    goToPage(1);
-  };
+  const handleSort = useCallback(
+    (key: TransactionSortKey, nextDir: TransactionSortDir, label: string) => {
+      const next = new URLSearchParams(searchParams);
+      next.set("sort", key);
+      next.set("dir", nextDir);
+      next.delete("page");
+      setSearchParams(next, { replace: true });
+      setSortAnnouncement(formatSortAnnouncement(label, nextDir));
+    },
+    [searchParams, setSearchParams],
+  );
 
   const handleExportCsv = useCallback(() => {
     if (sortedTransactions.length === 0) return;
     const filename = buildVaultTransactionsFilename(vault?.id ?? id ?? "", new Date());
-    exportTransactionsCsv(sortedTransactions, filename, {
+    const exportRows = sortedTransactions.map((tx) => ({
+      id: tx.id,
+      type: tx.type,
+      vault: vault?.name ?? vault?.id ?? id ?? "",
+      amount: tx.rawAmount ?? tx.amount ?? 0,
+      fee: tx.fee ?? null,
+      status: "confirmed",
+      timestamp: tx.timestamp,
+      hash: tx.hash,
+    }));
+    exportTransactionsCsv(exportRows, filename, {
       explorerUrl: (hash: string) => getExplorerTxUrl(hash, network) ?? "",
     });
     setExportStatus(
       `Exported ${sortedTransactions.length} ${sortedTransactions.length === 1 ? "transaction" : "transactions"}`,
     );
-  }, [sortedTransactions, vault?.id, id, network]);
+  }, [sortedTransactions, vault?.id, vault?.name, id, network]);
 
   if (!isValidId) {
     return <InvalidIdView id={id ?? ""} />;
@@ -246,23 +285,6 @@ export default function VaultTransactions() {
                 No transactions to export
               </Text>
             )}
-            <button
-              type="button"
-              onClick={handleToggleSort}
-              aria-label="Toggle sort order"
-              style={{
-                background: "transparent",
-                border: "1px solid var(--border)",
-                color: "var(--text)",
-                borderRadius: "var(--radius)",
-                padding: "0.4rem 0.8rem",
-                cursor: "pointer",
-                fontSize: 13,
-                fontWeight: 600,
-              }}
-            >
-              Sort: {sortOrder === "desc" ? "Newest first" : "Oldest first"}
-            </button>
           </div>
         </div>
         <div
@@ -332,104 +354,116 @@ export default function VaultTransactions() {
         </div>
       ) : (
         <>
+          <SortLiveRegion message={sortAnnouncement} />
           <div
             style={{
               background: "var(--surface)",
               border: "1px solid var(--border)",
               borderRadius: "var(--radius)",
               padding: "1.25rem",
+              overflowX: "auto",
             }}
           >
-          <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
-            {pagination.items.map((tx) => (
-              <div
-                key={tx.id}
-                data-testid={`vault-tx-${tx.id}`}
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  flexWrap: "wrap",
-                  gap: 8,
-                  padding: "0.75rem",
-                  background: "var(--bg)",
-                  border: "1px solid var(--border)",
-                  borderRadius: "var(--radius)",
-                }}
-              >
-                <div>
-                  <Text
-                    role="caption"
-                    as="div"
-                    style={{ fontWeight: 600, marginBottom: 2 }}
+            <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 560 }}>
+              <thead>
+                <tr style={{ textAlign: "left", color: "var(--muted)", fontSize: 13 }}>
+                  <SortableHeader
+                    columnKey="type"
+                    label="Event"
+                    announcementLabel="event"
+                    activeKey={sortKey}
+                    dir={sortDir}
+                    defaultDir="asc"
+                    onSort={handleSort}
+                  />
+                  <SortableHeader
+                    columnKey="timestamp"
+                    label="When"
+                    announcementLabel="when"
+                    activeKey={sortKey}
+                    dir={sortDir}
+                    defaultDir="desc"
+                    onSort={handleSort}
+                  />
+                  <SortableHeader
+                    columnKey="amount"
+                    label="Amount"
+                    announcementLabel="amount"
+                    activeKey={sortKey}
+                    dir={sortDir}
+                    defaultDir="asc"
+                    align="right"
+                    onSort={handleSort}
+                  />
+                  <th scope="col" style={{ padding: 8 }}>Hash</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pagination.items.map((tx) => (
+                  <tr
+                    key={tx.id}
+                    data-testid={`vault-tx-${tx.id}`}
+                    style={{ borderTop: "1px solid var(--border)" }}
                   >
-                    {TX_LABELS[tx.type] ?? tx.type}
-                  </Text>
-                  <Text role="caption" as="div" style={{ color: "var(--muted)" }}>
-                    {fmtDateTime(tx.timestamp)}
-                  </Text>
-                </div>
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 8,
-                    flexWrap: "wrap",
-                  }}
-                >
-                  {tx.amount != null && (
-                    <Text
-                      role="caption"
-                      as="span"
-                      style={{ color: "var(--text)", fontWeight: 600 }}
-                    >
-                      {formatUsdc(tx.rawAmount ?? tx.amount)} {vault.currency}
-                    </Text>
-                  )}
-                  <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                    <Text
-                      role="mono"
-                      as="span"
-                      style={{ color: "var(--muted)", fontSize: 11 }}
-                    >
-                      {truncateMiddle(tx.hash, 8, 6)}
-                    </Text>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        navigator.clipboard.writeText(tx.hash).catch(() => {});
-                      }}
-                      title="Copy hash"
-                      style={{
-                        background: "none",
-                        border: "none",
-                        cursor: "pointer",
-                        color: "var(--muted)",
-                        padding: "0 4px",
-                        fontSize: 13,
-                        lineHeight: 1,
-                      }}
-                    >
-                      ⎘
-                    </button>
-                    {(() => {
-                      const txUrl = getExplorerTxUrl(tx.hash, network);
-                      return txUrl ? (
-                        <a
-                          href={txUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          style={{ color: "var(--accent)", fontSize: 11 }}
+                    <td style={{ padding: 8, fontWeight: 600 }}>
+                      {TX_LABELS[tx.type] ?? tx.type}
+                    </td>
+                    <td style={{ padding: 8, color: "var(--muted)", whiteSpace: "nowrap" }}>
+                      {fmtDateTime(tx.timestamp)}
+                    </td>
+                    <td style={{ padding: 8, textAlign: "right", fontWeight: 600, whiteSpace: "nowrap" }}>
+                      {tx.amount != null
+                        ? `${formatUsdc(tx.rawAmount ?? tx.amount)} ${vault.currency}`
+                        : "—"}
+                    </td>
+                    <td style={{ padding: 8 }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+                        <Text
+                          role="mono"
+                          as="span"
+                          style={{ color: "var(--muted)", fontSize: 11 }}
                         >
-                          ↗
-                        </a>
-                      ) : null;
-                    })()}
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
+                          {truncateMiddle(tx.hash, 8, 6)}
+                        </Text>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard.writeText(tx.hash).catch(() => {});
+                          }}
+                          title="Copy hash"
+                          aria-label="Copy hash"
+                          style={{
+                            background: "none",
+                            border: "none",
+                            cursor: "pointer",
+                            color: "var(--muted)",
+                            padding: "0 4px",
+                            fontSize: 13,
+                            lineHeight: 1,
+                          }}
+                        >
+                          ⎘
+                        </button>
+                        {(() => {
+                          const txUrl = getExplorerTxUrl(tx.hash, network);
+                          return txUrl ? (
+                            <a
+                              href={txUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              aria-label="View transaction in explorer"
+                              style={{ color: "var(--accent)", fontSize: 11 }}
+                            >
+                              ↗
+                            </a>
+                          ) : null;
+                        })()}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
 
           {pagination.pageCount > 1 && (

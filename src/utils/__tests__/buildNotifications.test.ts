@@ -11,7 +11,7 @@ import { isQuietHoursActive } from "../quietHours";
 
 const now = new Date("2026-11-23T12:00:00.000Z");
 const vault = (deadline: string) => ({ id: "v-1", name: "Alpha", deadline, currency: "USDC" });
-const activity = (type: string, id = "a-1") => ({ id, type, vault: "Alpha", amount: 10, timestamp: now });
+const activity = (type: string, id = "a-1") => ({ id, type, vaultId: "v-1", vault: "Alpha", amount: 10, timestamp: now });
 
 describe("buildNotifications", () => {
   it("deduplicates repeated activity records", () => {
@@ -48,6 +48,21 @@ describe("buildNotifications", () => {
 
   it("ignores malformed records and expired deadlines", () => {
     expect(buildNotifications([null, {}, { id: "x", type: "unknown", vault: "Alpha" }], [{ id: "v-1", name: "Alpha", deadline: "bad" }], now)).toEqual([]);
+  });
+
+  it("matches activity to vaults by ID when names are duplicated", () => {
+    const vaults = [
+      { id: "v-owned", name: "Q1 Savings", deadline: "2026-12-01T12:00:00Z", currency: "USDC" },
+      { id: "v-other", name: "Q1 Savings", deadline: "2026-12-01T12:00:00Z", currency: "EUR" },
+    ];
+    const result = buildNotifications([
+      { ...activity("release", "owned"), vaultId: "v-owned", vault: "Q1 Savings" },
+      { ...activity("release", "other"), vaultId: "v-other", vault: "Q1 Savings" },
+    ], vaults, now);
+
+    expect(result).toHaveLength(2);
+    expect(result.find((item) => item.id === "activity:owned")?.message).not.toContain("EUR");
+    expect(result.find((item) => item.id === "activity:other")?.message).not.toContain("USDC");
   });
 
   it("keeps list entries during quiet hours; delivery decides suppression separately", () => {

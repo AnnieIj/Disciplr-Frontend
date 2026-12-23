@@ -31,6 +31,7 @@ import {
   __resetToastStoreForTests,
   useToastStore,
 } from '../../Zustand/toastStore';
+import { addBreadcrumb, clearBreadcrumbs } from '../breadcrumbs';
 
 /** A syntactically valid Stellar StrKey (G + 55 base32 characters). */
 const STELLAR_ADDRESS = `G${'A'.repeat(55)}`;
@@ -339,6 +340,41 @@ describe('createErrorReportingSink', () => {
     expect(payload.referenceId).toBe('ref-123');
     expect(payload.appVersion).toBe('0.1.0');
     expect(JSON.stringify(payload)).not.toContain('x=1');
+  });
+
+  it('attaches a scrubbed breadcrumb snapshot to the payload (#1806)', async () => {
+    clearBreadcrumbs();
+    addBreadcrumb({ kind: 'route', message: '/vaults/abc123' });
+    addBreadcrumb({
+      kind: 'api',
+      message: 'api 503 /vaults/abc123',
+      detail: { status: 503, endpoint: '/vaults/:id', attempts: 2 },
+    });
+
+    const sendBeacon = vi.fn(() => true);
+    const sink = createErrorReportingSink({
+      env: { VITE_ERROR_ENDPOINT: endpoint, VITE_ERROR_SAMPLE_RATE: '1' },
+      rng: () => 0,
+      sendBeacon,
+      appVersion: '0.1.0',
+    });
+
+    sink.report(makeReport());
+
+    const body = sendBeacon.mock.calls[0][1] as Blob;
+    const payload = JSON.parse(await body.text());
+    expect(payload.breadcrumbs).toHaveLength(2);
+    expect(payload.breadcrumbs[0]).toMatchObject({ kind: 'route', message: '/vaults/:id' });
+    expect(payload.breadcrumbs[1]).toMatchObject({
+      kind: 'api',
+      message: 'api 503 /vaults/:id',
+      detail: { status: 503, endpoint: '/vaults/:id', attempts: 2 },
+    });
+    for (const entry of payload.breadcrumbs) {
+      expect(typeof entry.atMsAgo).toBe('number');
+      expect(entry.atMsAgo).toBeGreaterThanOrEqual(0);
+    }
+    clearBreadcrumbs();
   });
 
   it('rate-limits identical message and route reports for one minute', () => {

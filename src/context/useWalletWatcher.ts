@@ -1,73 +1,67 @@
 /**
  * useWalletWatcher
  *
- * Polls Freighter every ACCOUNT_POLL_INTERVAL ms to detect address or network
- * changes while a wallet is connected. Dispatches change events via the
- * provided callbacks.
- *
- * - Accepts an injected clock for deterministic testing.
- * - Accepts an injected FreighterAdapter so tests can supply a fake.
+ * Watches Freighter for account/network changes using the WatchWalletChanges
+ * utility. Replaces the old ACCOUNT_POLL_INTERVAL polling loop.
+ * - Only active when enabled (not in demo mode, wallet connected).
+ * - Stops automatically on unmount or when disabled.
  */
 
 import { useEffect, useRef } from 'react';
-import { ACCOUNT_POLL_INTERVAL } from './WalletContext';
-import type { FreighterAdapter } from './freighterAdapter';
+import { WatchWalletChanges } from '@stellar/freighter-api';
+import { WALLET_WATCH_INTERVAL } from './WalletContext';
 
-interface UseWalletWatcherOptions {
-  address: string | null;
-  adapter: FreighterAdapter;
-  onAddressChange: (newAddress: string) => void;
-  onNetworkChange: (newNetwork: string) => void;
-  setIntervalFn?: typeof setInterval;
-  clearIntervalFn?: typeof clearInterval;
+export interface UseWalletWatcherOptions {
+  /** Whether the watcher is active (should be false in demo mode). */
+  enabled: boolean;
+  /** Poll interval in ms. Defaults to WALLET_WATCH_INTERVAL. */
+  intervalMs?: number;
+  /** Initial known address/network to avoid firing on first unchanged observation. */
+  initialAddress?: string | null;
+  initialNetwork?: string | null;
+  /** Called when the address or network changes. */
+  onAccountChange: (address: string, network: string) => void;
 }
 
 export function useWalletWatcher({
-  address,
-  adapter,
-  onAddressChange,
-  onNetworkChange,
-  setIntervalFn = setInterval,
-  clearIntervalFn = clearInterval,
+  enabled,
+  intervalMs,
+  initialAddress = null,
+  initialNetwork = null,
+  onAccountChange,
 }: UseWalletWatcherOptions): void {
-  const lastAddressRef = useRef<string | null>(address);
-  const lastNetworkRef = useRef<string | null>(null);
-
-  // Keep the ref in sync with the prop without re-subscribing the interval.
+  // Keep a stable ref to the callback so the watcher doesn't restart on every render.
+  const callbackRef = useRef(onAccountChange);
   useEffect(() => {
-    lastAddressRef.current = address;
-  }, [address]);
+    callbackRef.current = onAccountChange;
+  });
 
-  const onAddressChangeRef = useRef(onAddressChange);
-  const onNetworkChangeRef = useRef(onNetworkChange);
-  onAddressChangeRef.current = onAddressChange;
-  onNetworkChangeRef.current = onNetworkChange;
+  const initialAddressRef = useRef(initialAddress);
+  const initialNetworkRef = useRef(initialNetwork);
+  useEffect(() => {
+    initialAddressRef.current = initialAddress;
+    initialNetworkRef.current = initialNetwork;
+  }, [initialAddress, initialNetwork]);
 
   useEffect(() => {
-    if (!address) return;
+    if (!enabled) return;
 
-    const tick = async () => {
-      if (document.hidden) return;
-      try {
-        const { address: currentAddr, error: addrError } = await adapter.getAddress();
-        if (currentAddr && !addrError && currentAddr !== lastAddressRef.current) {
-          lastAddressRef.current = currentAddr;
-          onAddressChangeRef.current(currentAddr);
-        }
+    const watcher = new WatchWalletChanges(intervalMs ?? WALLET_WATCH_INTERVAL);
+    let lastAddress: string | null = initialAddressRef.current;
+    let lastNetwork: string | null = initialNetworkRef.current;
 
-        const { network } = await adapter.getNetworkDetails();
-        if (network && network !== lastNetworkRef.current) {
-          lastNetworkRef.current = network;
-          onNetworkChangeRef.current(network);
-        }
-      } catch {
-        // Watcher errors are non-fatal; the next tick will retry.
-      }
-    };
+    watcher.watch((result) => {
+      if (!result?.address) return;
+      const addressChanged = result.address !== lastAddress;
+      const networkChanged = result.network !== lastNetwork;
+      if (!addressChanged && !networkChanged) return;
+      lastAddress = result.address;
+      lastNetwork = result.network ?? lastNetwork;
+      callbackRef.current(result.address, result.network);
+    });
 
-    const id = setIntervalFn(tick, ACCOUNT_POLL_INTERVAL);
     return () => {
-      clearIntervalFn(id);
+      watcher.stop();
     };
-  }, [address, adapter, setIntervalFn, clearIntervalFn]);
+  }, [enabled, intervalMs]);
 }

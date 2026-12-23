@@ -3,6 +3,7 @@ import { MemoryRouter } from "react-router-dom";
 import { describe, it, expect, beforeEach } from "vitest";
 import NotificationBell from "../NotificationBell";
 import { useNotification, type NotificationItem } from "@/Zustand/Store";
+import { LocaleProvider } from "@/i18n";
 
 function resetStore(notificationItems: Partial<NotificationItem>[]) {
   useNotification.setState({
@@ -10,11 +11,13 @@ function resetStore(notificationItems: Partial<NotificationItem>[]) {
   });
 }
 
-function renderNotificationBell() {
+function renderNotificationBell(locale: "en" | "es" = "en") {
   return render(
-    <MemoryRouter>
-      <NotificationBell />
-    </MemoryRouter>,
+    <LocaleProvider initialLocale={locale}>
+      <MemoryRouter>
+        <NotificationBell />
+      </MemoryRouter>
+    </LocaleProvider>,
   );
 }
 
@@ -42,7 +45,10 @@ describe("NotificationBell Component", () => {
     
     // Check accessible label includes unread count
     const bellLink = screen.getByRole("link");
-    expect(bellLink).toHaveAttribute("aria-label", "Notifications, 0 unread");
+    expect(bellLink).toHaveAttribute(
+      "aria-label",
+      "Notifications, 0 unread notifications",
+    );
   });
 
   it("handles non-zero unread notifications (renders badge, correct aria-label)", () => {
@@ -60,7 +66,38 @@ describe("NotificationBell Component", () => {
 
     // Check accessible label includes unread count
     const bellLink = screen.getByRole("link");
-    expect(bellLink).toHaveAttribute("aria-label", "Notifications, 2 unread");
+    expect(bellLink).toHaveAttribute(
+      "aria-label",
+      "Notifications, 2 unread notifications",
+    );
+  });
+
+  it("uses the singular form for one unread notification", () => {
+    resetStore([
+      { id: "1", title: "Unread", message: "Hello", isRead: false },
+    ]);
+    renderNotificationBell();
+
+    const bellLink = screen.getByRole("link");
+    expect(bellLink).toHaveAttribute(
+      "aria-label",
+      "Notifications, 1 unread notification",
+    );
+  });
+
+  it("shows the Spanish plural accessible name for three unread items", () => {
+    resetStore([
+      { id: "1", title: "Uno", message: "Hola", isRead: false },
+      { id: "2", title: "Dos", message: "Hola", isRead: false },
+      { id: "3", title: "Tres", message: "Hola", isRead: false },
+    ]);
+    renderNotificationBell("es");
+
+    const bellLink = screen.getByRole("link");
+    expect(bellLink).toHaveAttribute(
+      "aria-label",
+      "Notificaciones, 3 notificaciones sin leer",
+    );
   });
 
   it("treats notification as unread if the isRead flag is missing/absent", () => {
@@ -80,7 +117,10 @@ describe("NotificationBell Component", () => {
     expect(badge).toBeInTheDocument();
 
     const bellLink = screen.getByRole("link");
-    expect(bellLink).toHaveAttribute("aria-label", "Notifications, 2 unread");
+    expect(bellLink).toHaveAttribute(
+      "aria-label",
+      "Notifications, 2 unread notifications",
+    );
   });
 
   it("links to the correct /notifications route", () => {

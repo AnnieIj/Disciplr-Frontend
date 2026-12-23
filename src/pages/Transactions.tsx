@@ -3,6 +3,11 @@ import { Link, useSearchParams } from "react-router-dom";
 import { Text } from "../components/Text";
 import { SafeLink } from "../components/SafeLink";
 import { Pagination } from "../components/Pagination";
+import {
+  SortableHeader,
+  SortLiveRegion,
+  formatSortAnnouncement,
+} from "../components/SortableHeader";
 import { listAllActivity, type VaultActivityRecord } from "../services/vaultService";
 import { formatDateTime, formatUsdc } from "../utils/format";
 import { useOnRecovered } from "../hooks/useOnRecovered";
@@ -13,7 +18,11 @@ import { truncateMiddle } from "../utils/truncate";
 import { useWallet } from "../context/WalletContext";
 import { paginate } from "../utils/paginate";
 import { computeTxTotals } from "../utils/txTotals";
-import { sortTransactions } from "../utils/sortTransactions";
+import {
+  sortTransactions,
+  type TransactionSortDir,
+  type TransactionSortKey,
+} from "../utils/sortTransactions";
 import {
   TRANSACTIONS_PAGE_SIZE_OPTIONS,
   persistTransactionsPageSize,
@@ -21,18 +30,18 @@ import {
 } from "../utils/pageSizePref";
 import {
   parseTransactionsQuery,
-  TRANSACTION_SORT_KEYS,
   TRANSACTION_STATUSES,
   TRANSACTION_TYPES,
 } from "../utils/transactionsQuery";
 
-type NetworkName = Parameters<typeof getExplorerTxUrl>[1] | string;
+type NetworkName = Parameters<typeof getExplorerTxUrl>[1];
 
 const LABEL: Record<VaultActivityRecord["type"], string> = {
   create: "Vault created",
   validate: "Milestone validated",
   release: "Funds released",
   redirect: "Funds redirected",
+  unknown: "Unknown activity",
 };
 
 function TxHashCell({ hash, network }: { hash: string | undefined | null; network: NetworkName }) {
@@ -52,6 +61,7 @@ export default function Transactions() {
   const [rows, setRows] = useState<VaultActivityRecord[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [exportMessage, setExportMessage] = useState<string>("");
+  const [sortAnnouncement, setSortAnnouncement] = useState<string>("");
   const [reloadVersion, setReloadVersion] = useState(0);
   const [pageSize, setPageSize] = useState(() => readTransactionsPageSize());
 
@@ -73,7 +83,7 @@ export default function Transactions() {
     return () => {
       cancelled = true;
     };
-  }, [reloadVersion]);
+  }, [reloadVersion, network]);
 
   useOnRecovered(refetch);
 
@@ -103,6 +113,18 @@ export default function Transactions() {
       else next.delete(key);
       if (resetPage) next.delete("page");
       setSearchParams(next, { replace: true });
+    },
+    [searchParams, setSearchParams],
+  );
+
+  const handleSort = useCallback(
+    (key: TransactionSortKey, nextDir: TransactionSortDir, label: string) => {
+      const next = new URLSearchParams(searchParams);
+      next.set("sort", key);
+      next.set("dir", nextDir);
+      next.delete("page");
+      setSearchParams(next, { replace: true });
+      setSortAnnouncement(formatSortAnnouncement(label, nextDir));
     },
     [searchParams, setSearchParams],
   );
@@ -169,27 +191,6 @@ export default function Transactions() {
               </select>
             </label>
             <label>
-              Sort by{" "}
-              <select
-                aria-label="Sort transactions by"
-                value={query.sort}
-                onChange={(event) => updateQuery("sort", event.target.value, true)}
-              >
-                {TRANSACTION_SORT_KEYS.map((key) => <option key={key} value={key}>{key}</option>)}
-              </select>
-            </label>
-            <label>
-              Direction{" "}
-              <select
-                aria-label="Transaction sort direction"
-                value={query.dir}
-                onChange={(event) => updateQuery("dir", event.target.value, true)}
-              >
-                <option value="asc">Ascending</option>
-                <option value="desc">Descending</option>
-              </select>
-            </label>
-            <label>
               Page size{" "}
               <select
                 aria-label="Transactions page size"
@@ -208,17 +209,52 @@ export default function Transactions() {
           {rows.length > 0 && filteredRows.length === 0 && (
             <p>No transactions match the selected filters.</p>
           )}
+          <SortLiveRegion message={sortAnnouncement} />
           <div style={{ overflowX: "auto" }}>
           <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 740 }}>
             <thead>
               <tr style={{ textAlign: "left", color: "var(--muted)" }}>
-                <th style={{ padding: 8 }}>When</th>
-                <th style={{ padding: 8 }}>Event</th>
-                <th style={{ padding: 8 }}>Vault</th>
-                <th style={{ padding: 8, textAlign: "right" }}>Amount (USDC)</th>
-                <th style={{ padding: 8 }}>Hash</th>
-                <th style={{ padding: 8 }}>Status</th>
-                <th style={{ padding: 8, textAlign: "right" }}>Fee (USDC)</th>
+                <SortableHeader
+                  columnKey="timestamp"
+                  label="When"
+                  announcementLabel="when"
+                  activeKey={query.sort}
+                  dir={query.dir}
+                  defaultDir="desc"
+                  onSort={handleSort}
+                />
+                <SortableHeader
+                  columnKey="type"
+                  label="Event"
+                  announcementLabel="event"
+                  activeKey={query.sort}
+                  dir={query.dir}
+                  defaultDir="asc"
+                  onSort={handleSort}
+                />
+                <th scope="col" style={{ padding: 8 }}>Vault</th>
+                <SortableHeader
+                  columnKey="amount"
+                  label="Amount (USDC)"
+                  announcementLabel="amount"
+                  activeKey={query.sort}
+                  dir={query.dir}
+                  defaultDir="asc"
+                  align="right"
+                  onSort={handleSort}
+                />
+                <th scope="col" style={{ padding: 8 }}>Hash</th>
+                <th scope="col" style={{ padding: 8 }}>Status</th>
+                <SortableHeader
+                  columnKey="fee"
+                  label="Fee (USDC)"
+                  announcementLabel="fee"
+                  activeKey={query.sort}
+                  dir={query.dir}
+                  defaultDir="asc"
+                  align="right"
+                  onSort={handleSort}
+                />
               </tr>
             </thead>
             <tbody>

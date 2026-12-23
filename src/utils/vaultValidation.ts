@@ -15,13 +15,41 @@ export interface CreateVaultMilestoneInput {
   criteria: string;
 }
 
+export const VALIDATION_CODES = [
+  "name.required",
+  "name.controlCharacters",
+  "name.length",
+  "amount.invalid",
+  "deadline.inPast",
+  "address.invalid",
+  "address.contractNotSupported",
+  "failureAddress.sameAsSuccess",
+  "verifier.required",
+  "verifier.isCreator",
+  "verifier.sameAsSuccess",
+  "verifier.sameAsFailure",
+  "milestones.required",
+  "milestone.title.required",
+  "milestone.title.unique",
+  "milestone.title.tooLong",
+  "milestone.criteria.required",
+  "milestone.criteria.tooLong",
+] as const;
+
+export type ValidationCode = (typeof VALIDATION_CODES)[number];
+
+export interface ValidationIssue {
+  code: ValidationCode;
+  params?: Record<string, string | number>;
+}
+
 export interface CreateVaultMilestoneRowErrors {
-  title?: string;
-  criteria?: string;
+  title?: ValidationIssue;
+  criteria?: ValidationIssue;
 }
 
 export interface CreateVaultMilestoneErrors {
-  form?: string;
+  form?: ValidationIssue;
   rows?: CreateVaultMilestoneRowErrors[];
 }
 
@@ -31,7 +59,7 @@ type CreateVaultFieldName = Exclude<
 >;
 
 export type CreateVaultErrors = Partial<
-  Record<CreateVaultFieldName, string>
+  Record<CreateVaultFieldName, ValidationIssue>
 >
  & {
   milestones?: CreateVaultMilestoneErrors;
@@ -76,7 +104,7 @@ export function validateMilestones(
   milestones: CreateVaultMilestoneInput[] | undefined,
 ): CreateVaultMilestoneErrors | undefined {
   if (!milestones || milestones.length === 0) {
-    return { form: "Add at least one milestone." };
+    return { form: { code: "milestones.required" } };
   }
 
   // Check for duplicate titles (case-insensitive)
@@ -91,13 +119,13 @@ export function validateMilestones(
     const rowError: CreateVaultMilestoneRowErrors = {};
 
     if (hasDuplicates && titleCounts[normalizedTitles[i]] > 1) {
-      rowError.title = "Milestone titles must be unique.";
+      rowError.title = { code: "milestone.title.unique" };
     } else if (!m.title.trim()) {
-      rowError.title = "Enter a milestone title.";
+      rowError.title = { code: "milestone.title.required" };
     }
 
     if (!m.criteria.trim()) {
-      rowError.criteria = "Enter milestone criteria.";
+      rowError.criteria = { code: "milestone.criteria.required" };
     }
 
     return rowError;
@@ -126,69 +154,66 @@ export function validateCreateVault(
   const verifierAddress = values.verifierAddress?.trim() ?? "";
 
   if (!name) {
-    errors.name = "Enter a vault name.";
+    errors.name = { code: "name.required" };
   } else if (CONTROL_CHARACTERS.test(rawName)) {
-    errors.name = "Vault name cannot contain control characters.";
+    errors.name = { code: "name.controlCharacters" };
   } else if (name.length < VAULT_NAME_MIN || name.length > VAULT_NAME_MAX) {
-    errors.name = `Vault name must be between ${VAULT_NAME_MIN} and ${VAULT_NAME_MAX} characters.`;
+    errors.name = {
+      code: "name.length",
+      params: { min: VAULT_NAME_MIN, max: VAULT_NAME_MAX },
+    };
   }
 
   if (!isValidUsdcAmount(values.amount)) {
-    errors.amount = "Enter a positive USDC amount with up to 7 decimal places.";
+    errors.amount = { code: "amount.invalid" };
   }
 
   if (!isFutureDeadline(values.deadline, now)) {
-    errors.deadline = "Choose a future deadline.";
+    errors.deadline = { code: "deadline.inPast" };
   }
 
   if (isApiEnabled()) {
     if (!isValidStellarAddress(successAddress)) {
-      errors.successAddress = "Enter a valid Stellar public key starting with G or C.";
+      errors.successAddress = { code: "address.invalid" };
     } else if (!isAccountAddress(successAddress)) {
-      errors.successAddress = "Enter a Stellar account address (starts with G). Contract addresses aren't supported yet.";
+      errors.successAddress = { code: "address.contractNotSupported" };
     }
 
     if (!isValidStellarAddress(failureAddress)) {
-      errors.failureAddress = "Enter a valid Stellar public key starting with G or C.";
+      errors.failureAddress = { code: "address.invalid" };
     } else if (!isAccountAddress(failureAddress)) {
-      errors.failureAddress = "Enter a Stellar account address (starts with G). Contract addresses aren't supported yet.";
+      errors.failureAddress = { code: "address.contractNotSupported" };
     } else if (successAddress === failureAddress) {
-      errors.failureAddress =
-        "Failure destination must be different from success destination.";
+      errors.failureAddress = { code: "failureAddress.sameAsSuccess" };
     }
   } else {
     if (!isValidStellarAddress(successAddress)) {
-      errors.successAddress = "Enter a valid Stellar public key starting with G or C.";
+      errors.successAddress = { code: "address.invalid" };
     }
 
     if (!isValidStellarAddress(failureAddress)) {
-      errors.failureAddress = "Enter a valid Stellar public key starting with G or C.";
+      errors.failureAddress = { code: "address.invalid" };
     } else if (successAddress === failureAddress) {
-      errors.failureAddress =
-        "Failure destination must be different from success destination.";
+      errors.failureAddress = { code: "failureAddress.sameAsSuccess" };
     }
   }
 
 
   if (!verifierAddress) {
-    errors.verifierAddress = "Enter a verifier address.";
+    errors.verifierAddress = { code: "verifier.required" };
   } else if (!isValidStellarAddress(verifierAddress)) {
-    errors.verifierAddress =
-      "Enter a valid Stellar public key starting with G or C.";
+    errors.verifierAddress = { code: "address.invalid" };
   } else if (!isAccountAddress(verifierAddress)) {
-    errors.verifierAddress =
-      "Enter a Stellar account address (starts with G). Contract addresses aren't supported yet.";
+    errors.verifierAddress = { code: "address.contractNotSupported" };
   } else if (
     creatorAddress?.trim() &&
     verifierAddress === creatorAddress.trim()
   ) {
-    errors.verifierAddress = "Verifier cannot be you.";
+    errors.verifierAddress = { code: "verifier.isCreator" };
   } else if (verifierAddress === successAddress) {
-    errors.verifierAddress =
-      "Verifier must be different from the success destination.";
+    errors.verifierAddress = { code: "verifier.sameAsSuccess" };
   } else if (verifierAddress === failureAddress) {
-    errors.verifierAddress =
-      "Verifier must be different from the failure destination.";
+    errors.verifierAddress = { code: "verifier.sameAsFailure" };
   }
 
   // Validate milestones array only when the field is present
@@ -203,9 +228,12 @@ export function validateCreateVault(
   if (values.milestoneTitle !== undefined) {
     const title = values.milestoneTitle.trim();
     if (!title) {
-      errors.milestoneTitle = "Enter a milestone title.";
+      errors.milestoneTitle = { code: "milestone.title.required" };
     } else if (title.length > MILESTONE_TITLE_MAX) {
-      errors.milestoneTitle = `Milestone title must be ${MILESTONE_TITLE_MAX} characters or fewer.`;
+      errors.milestoneTitle = {
+        code: "milestone.title.tooLong",
+        params: { max: MILESTONE_TITLE_MAX },
+      };
     }
   }
 
@@ -213,9 +241,12 @@ export function validateCreateVault(
   if (values.milestoneCriteria !== undefined) {
     const criteria = values.milestoneCriteria.trim();
     if (!criteria) {
-      errors.milestoneCriteria = "Enter the milestone criteria.";
+      errors.milestoneCriteria = { code: "milestone.criteria.required" };
     } else if (criteria.length > MILESTONE_CRITERIA_MAX) {
-      errors.milestoneCriteria = `Milestone criteria must be ${MILESTONE_CRITERIA_MAX} characters or fewer.`;
+      errors.milestoneCriteria = {
+        code: "milestone.criteria.tooLong",
+        params: { max: MILESTONE_CRITERIA_MAX },
+      };
     }
   }
 

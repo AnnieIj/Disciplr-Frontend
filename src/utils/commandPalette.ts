@@ -3,14 +3,14 @@ export interface MatchResult {
   ranges: [number, number][];
 }
 
-export type CommandGroup = "Recent" | "Navigation" | "Vaults" | "Actions";
+export type CommandGroup = "Recent" | "Navigation" | "Vaults" | "Actions" | "Help";
 
 export interface PaletteItem {
   id: string;
   label: string;
   description: string;
   to?: string;
-  kind?: "action" | "vault";
+  kind?: "action" | "vault" | "help";
   group: CommandGroup;
   keywords?: string[];
   perform?: () => void | Promise<void>;

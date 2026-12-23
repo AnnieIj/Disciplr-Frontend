@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { useWallet } from '../context/WalletContext';
 import { USDC_ISSUERS } from '../utils/horizon';
+import { useT } from '../i18n';
 
 export function TrustlineBanner() {
+  const t = useT();
   const { address, network, balanceStatus } = useWallet();
   const [dismissed, setDismissed] = useState(false);
 
@@ -25,12 +27,12 @@ export function TrustlineBanner() {
       }}
     >
       <span>
-        Your wallet has no USDC trustline. To receive USDC, add a trustline to{' '}
-        <strong>{issuer}</strong> using Stellar Laboratory or your wallet app.
+        {t('banner.trustline.prefix')} <strong>{issuer}</strong>{' '}
+        {t('banner.trustline.suffix')}
       </span>
       <button
         type="button"
-        aria-label="Dismiss trustline banner"
+        aria-label={t('banner.trustline.dismissAria')}
         onClick={() => setDismissed(true)}
         style={{
           background: 'transparent',

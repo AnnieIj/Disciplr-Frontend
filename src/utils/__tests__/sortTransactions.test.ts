@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sortTransactions } from "../sortTransactions";
+import { sortHistory, sortTransactions } from "../sortTransactions";
 
 const rows = [
   {
@@ -92,6 +92,73 @@ describe("sortTransactions", () => {
     expect(sortTransactions(tied, "type", "asc").map((row) => row.id)).toEqual([
       "first",
       "second",
+    ]);
+  });
+});
+
+describe("sortHistory", () => {
+  const historyRows = [
+    {
+      id: "h-1",
+      vaultName: "Beta Vault",
+      milestone: "Design",
+      status: "rejected",
+      decidedAt: "2026-01-01T12:00:00Z",
+    },
+    {
+      id: "h-2",
+      vaultName: "Alpha Vault",
+      milestone: "Launch",
+      status: "approved",
+      decidedAt: "2026-01-03T12:00:00Z",
+    },
+    {
+      id: "h-3",
+      vaultName: "Gamma Vault",
+      milestone: "Audit",
+      status: "approved",
+      deadline: "2026-01-02",
+    },
+  ];
+
+  it("sorts by decision date descending (falling back to deadline) without mutating input", () => {
+    const result = sortHistory(historyRows, "decidedAt", "desc");
+    expect(result.map((row) => row.id)).toEqual(["h-2", "h-3", "h-1"]);
+    expect(historyRows.map((row) => row.id)).toEqual(["h-1", "h-2", "h-3"]);
+  });
+
+  it("sorts by vaultName ascending", () => {
+    expect(sortHistory(historyRows, "vaultName", "asc").map((row) => row.id)).toEqual([
+      "h-2",
+      "h-1",
+      "h-3",
+    ]);
+  });
+
+  it("sorts by milestone ascending", () => {
+    expect(sortHistory(historyRows, "milestone", "asc").map((row) => row.id)).toEqual([
+      "h-3",
+      "h-1",
+      "h-2",
+    ]);
+  });
+
+  it("sorts by status descending", () => {
+    expect(sortHistory(historyRows, "status", "desc").map((row) => row.id)).toEqual([
+      "h-1",
+      "h-2",
+      "h-3",
+    ]);
+  });
+
+  it("keeps missing decision dates at the end", () => {
+    const withMissing = [
+      { id: "missing", vaultName: "No Date" },
+      { id: "dated", vaultName: "Dated", decidedAt: "2026-01-05T00:00:00Z" },
+    ];
+    expect(sortHistory(withMissing, "decidedAt", "desc").map((row) => row.id)).toEqual([
+      "dated",
+      "missing",
     ]);
   });
 });

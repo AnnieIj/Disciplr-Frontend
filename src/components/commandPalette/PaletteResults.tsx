@@ -1,9 +1,11 @@
 import type { ReactNode } from "react";
 import { Loader2 } from "lucide-react";
+import { HighlightText } from "../../help/components/HighlightText";
 import type { RankedPaletteItem } from "../../utils/commandPalette";
 
 interface PaletteResultsProps {
   results: RankedPaletteItem[];
+  query?: string;
   activeIndex: number;
   isLoading: boolean;
   onActiveIndexChange: (index: number) => void;
@@ -45,6 +47,7 @@ function HighlightedText({
 
 export default function PaletteResults({
   results,
+  query = "",
   activeIndex,
   isLoading,
   onActiveIndexChange,
@@ -114,7 +117,11 @@ export default function PaletteResults({
               }}
             >
               <span style={{ fontWeight: 700 }}>
-                <HighlightedText text={item.label} ranges={labelRanges} />
+                {item.kind === "help" && query ? (
+                  <HighlightText text={item.label} query={query} />
+                ) : (
+                  <HighlightedText text={item.label} ranges={labelRanges} />
+                )}
               </span>
               <span
                 style={{
@@ -129,7 +136,11 @@ export default function PaletteResults({
               </span>
             </div>
             <span style={{ color: "var(--muted)", fontSize: 13 }}>
-              <HighlightedText text={item.description} ranges={descRanges} />
+              {item.kind === "help" && query ? (
+                <HighlightText text={item.description} query={query} />
+              ) : (
+                <HighlightedText text={item.description} ranges={descRanges} />
+              )}
             </span>
           </button>
         ))

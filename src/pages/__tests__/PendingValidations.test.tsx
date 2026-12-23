@@ -1,17 +1,28 @@
-import { render, screen, fireEvent, within } from '@testing-library/react';
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import PendingValidations from '../PendingValidations';
-import { useVerifierStore, type ValidationTask } from '../../Zustand/Store';
+import {
+  getInitialVerifierQueueState,
+  useVerifierStore,
+  type ValidationTask,
+} from '../../Zustand/Store';
+import { initialPending } from '../../fixtures/validations';
 import { parsePendingQuery } from '../../utils/pendingQuery';
 
-const { mockDownloadCsv } = vi.hoisted(() => ({
+const { mockDownloadCsv, mockListPendingValidations } = vi.hoisted(() => ({
   mockDownloadCsv: vi.fn(),
+  mockListPendingValidations: vi.fn(),
 }));
 
 vi.mock('../../utils/csv', async () => {
   const actual = await vi.importActual('../../utils/csv');
   return { ...actual, downloadCsv: mockDownloadCsv };
+});
+
+vi.mock('../../services/vaultService', async () => {
+  const actual = await vi.importActual('../../services/vaultService');
+  return { ...actual, listPendingValidations: mockListPendingValidations };
 });
 
 function LocationDisplay() {
@@ -64,10 +75,17 @@ function renderPage(initialEntry = '/verifier/queue') {
 describe('PendingValidations URL-synced view', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.unstubAllEnvs();
     useVerifierStore.setState({
       pendingValidations: [...mockTasks],
       validationHistory: [],
+      queueStatus: 'ready',
+      queueError: null,
     });
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it('restores exact view from URL search parameters on initial load', () => {
@@ -326,6 +344,78 @@ describe('PendingValidations URL-synced view', () => {
 
       fireEvent.click(exportButton);
       expect(mockDownloadCsv).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('API mode loading, error, and retry states', () => {
+    it('shows skeleton with no fixture vault names while listPendingValidations is pending', () => {
+      vi.stubEnv('VITE_API', 'https://api.test/api');
+      mockListPendingValidations.mockImplementation(() => new Promise(() => {}));
+      useVerifierStore.setState({
+        ...getInitialVerifierQueueState(),
+        validationHistory: [],
+      });
+
+      renderPage('/verifier/queue');
+
+      expect(screen.getByLabelText(/loading pending validations/i)).toBeInTheDocument();
+      expect(screen.queryByText('All caught up!')).not.toBeInTheDocument();
+      for (const fixture of initialPending) {
+        expect(screen.queryByText(fixture.vaultName)).not.toBeInTheDocument();
+      }
+    });
+
+    it('renders alert on load failure and retries when clicking Retry', async () => {
+      vi.stubEnv('VITE_API', 'https://api.test/api');
+      mockListPendingValidations.mockRejectedValueOnce(new Error('500 for vault-99 0x1234'));
+      useVerifierStore.setState({
+        ...getInitialVerifierQueueState(),
+        validationHistory: [],
+      });
+
+      renderPage('/verifier/queue');
+
+      const alert = await screen.findByRole('alert');
+      expect(alert).toBeInTheDocument();
+      expect(alert.textContent).not.toContain('vault-99');
+      expect(alert.textContent).not.toContain('0x1234');
+      expect(screen.queryByText('All caught up!')).not.toBeInTheDocument();
+
+      let resolveRetry!: (tasks: ValidationTask[]) => void;
+      mockListPendingValidations.mockImplementationOnce(
+        () =>
+          new Promise<ValidationTask[]>((resolve) => {
+            resolveRetry = resolve;
+          }),
+      );
+
+      fireEvent.click(within(alert).getByRole('button', { name: /retry/i }));
+
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(screen.getByLabelText(/loading pending validations/i)).toBeInTheDocument();
+      expect(mockListPendingValidations).toHaveBeenLastCalledWith({ force: true });
+
+      resolveRetry([]);
+      await waitFor(() => {
+        expect(screen.getByText('All caught up!')).toBeInTheDocument();
+      });
+    });
+
+    it('keeps the last good queue and shows alert above it on a failed forced refresh', async () => {
+      vi.stubEnv('VITE_API', 'https://api.test/api');
+      mockListPendingValidations.mockRejectedValueOnce(new Error('network error'));
+      useVerifierStore.setState({
+        pendingValidations: [mockTasks[0]],
+        validationHistory: [],
+        queueStatus: 'ready',
+        queueError: null,
+      });
+
+      renderPage('/verifier/queue');
+
+      const alert = await screen.findByRole('alert');
+      expect(alert).toBeInTheDocument();
+      expect(screen.getByText('Alpha Fund')).toBeInTheDocument();
     });
   });
 });

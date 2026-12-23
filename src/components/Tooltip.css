@@ -1,0 +1,20 @@
+/*
+ * Tooltip bubble — static styles extracted from the inline style object so
+ * the component's style prop only carries dynamic (runtime-computed) values.
+ *
+ * Colour and shadow tokens are resolved from src/styles/semantic.css.
+ */
+
+.tooltip-bubble {
+  position: absolute;
+  pointer-events: none;
+  white-space: nowrap;
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.4;
+  background: var(--surface-inverse);
+  color: var(--text-inverse);
+  box-shadow: var(--shadow-tooltip);
+}

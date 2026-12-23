@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { useToastStore } from "../Zustand/toastStore";
 import "./ToastViewport.css";
 
@@ -16,6 +16,14 @@ import "./ToastViewport.css";
 export function ToastViewport() {
   const toasts = useToastStore((s) => s.toasts);
   const dismiss = useToastStore((s) => s.dismiss);
+  const pause = useToastStore((s) => s.pause);
+  const resume = useToastStore((s) => s.resume);
+  // Hover and focus pause independently; resume only when both have ended.
+  const hovered = useRef(new Set<string>());
+  const focused = useRef(new Set<string>());
+  const maybeResume = (id: string) => {
+    if (!hovered.current.has(id) && !focused.current.has(id)) resume(id);
+  };
 
   return (
     <div
@@ -32,8 +40,24 @@ export function ToastViewport() {
           className={`toast toast--${t.variant}`}
           data-testid="toast"
           data-variant={t.variant}
+          onMouseEnter={() => { hovered.current.add(t.id); pause(t.id); }}
+          onMouseLeave={() => { hovered.current.delete(t.id); maybeResume(t.id); }}
+          onFocus={() => { focused.current.add(t.id); pause(t.id); }}
+          onBlur={() => { focused.current.delete(t.id); maybeResume(t.id); }}
         >
           <span className="toast__message">{t.message}</span>
+          {t.action ? (
+            <button
+              type="button"
+              className="toast__action"
+              onClick={() => {
+                t.action?.onAction();
+                dismiss(t.id);
+              }}
+            >
+              {t.action.label}
+            </button>
+          ) : null}
           <button
             type="button"
             className="toast__dismiss"

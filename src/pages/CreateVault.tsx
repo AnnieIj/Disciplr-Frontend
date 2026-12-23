@@ -17,6 +17,7 @@ import {
   VerifierSection,
 } from "../components/CreateVaultSections";
 import { useCreateVaultForm } from "../hooks/useCreateVaultForm";
+import { useValidationMessage } from "../hooks/useValidationMessage";
 import { logger } from "../utils/logger";
 import { useWallet } from "../context/WalletContext";
 import {
@@ -48,6 +49,7 @@ import {
 
 export default function CreateVault() {
   const navigate = useNavigate();
+  const formatIssue = useValidationMessage();
   const { balance, balanceStatus, network } = useWallet();
   const [submissionUncertain, setSubmissionUncertain] = useState(false);
   const {
@@ -202,17 +204,17 @@ export default function CreateVault() {
   > = ["name", "amount", "deadline", "successAddress", "failureAddress", "verifierAddress"];
 
   const errorEntries = errorFieldOrder.flatMap((field) =>
-    errors[field] ? [{ key: field, message: errors[field] as string }] : [],
+    errors[field] ? [{ key: field, message: formatIssue(errors[field]) ?? "" }] : [],
   );
   const milestoneErrorEntries = [
     ...(errors.milestones?.form
-      ? [{ key: "milestones-form", message: errors.milestones.form }]
+      ? [{ key: "milestones-form", message: formatIssue(errors.milestones.form) ?? "" }]
       : []),
     ...(errors.milestones?.rows ?? []).flatMap((row, rowIndex) =>
       row
-        ? Object.values(row).map((message, errorIndex) => ({
+        ? Object.values(row).map((issue, errorIndex) => ({
             key: `milestone-${rowIndex}-${errorIndex}`,
-            message,
+            message: formatIssue(issue) ?? "",
           }))
         : [],
     ),
@@ -1074,7 +1076,7 @@ export default function CreateVault() {
               }}
               placeholder="Website redesign"
               maxLength={80}
-              error={errors.name}
+              error={formatIssue(errors.name)}
               required
             />
             <AmountDeadlineSection

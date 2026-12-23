@@ -2,7 +2,31 @@ import { useState, useRef, useCallback } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { getArticleBySlug } from '../help/articles'
 import { SafeMarkdown, HeadingEntry } from '../help/components/SafeMarkdown'
+import { useLocale, type MessageKey, type TranslateFn } from '../i18n'
 import NotFound from './NotFound'
+
+const EN_ONLY_DISMISSED_KEY = 'disciplr-help-en-only-dismissed'
+
+const CATEGORY_LABEL_KEYS: Record<string, MessageKey> = {
+  vaults: 'help.category.vaults',
+  wallets: 'help.category.wallets',
+  verifier: 'help.category.verifier',
+}
+
+function getCategoryLabel(category: string, t: TranslateFn): string {
+  const key = CATEGORY_LABEL_KEYS[category.toLowerCase()]
+  return key ? t(key) : category
+}
+
+function formatUpdatedDate(dateStr: string, locale: string): string {
+  const parsed = new Date(dateStr)
+  if (Number.isNaN(parsed.getTime())) return dateStr
+  try {
+    return new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(parsed)
+  } catch {
+    return dateStr
+  }
+}
 
 function usePrefersReducedMotion(): boolean {
   if (typeof window === 'undefined') return false
@@ -10,12 +34,31 @@ function usePrefersReducedMotion(): boolean {
 }
 
 export default function HelpArticle() {
+  const { locale, t } = useLocale()
   const { slug } = useParams<{ slug: string }>()
   const article = slug ? getArticleBySlug(slug) : undefined
   const [feedbackGiven, setFeedbackGiven] = useState<'yes' | 'no' | null>(null)
   const [headings, setHeadings] = useState<HeadingEntry[]>([])
+  const [noteDismissed, setNoteDismissed] = useState(() => {
+    try {
+      return typeof sessionStorage !== 'undefined' && sessionStorage.getItem(EN_ONLY_DISMISSED_KEY) === '1'
+    } catch {
+      return false
+    }
+  })
   const prefersReducedMotion = usePrefersReducedMotion()
   const headingsRef = useRef<HeadingEntry[]>([])
+
+  const dismissNote = () => {
+    setNoteDismissed(true)
+    try {
+      if (typeof sessionStorage !== 'undefined') {
+        sessionStorage.setItem(EN_ONLY_DISMISSED_KEY, '1')
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }
 
   const handleHeadings = useCallback((h: HeadingEntry[]) => {
     // Only update state if the headings actually changed (avoid infinite loops).
@@ -49,20 +92,56 @@ export default function HelpArticle() {
   return (
     <div style={{ display: 'grid', gap: '2rem', maxWidth: '860px', margin: '0 auto', width: '100%' }}>
       {/* Breadcrumb */}
-      <nav aria-label="Breadcrumb" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.875rem' }}>
+      <nav aria-label={t('help.article.breadcrumbAria')} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.875rem' }}>
         <Link to="/help" style={{ color: 'var(--muted)', textDecoration: 'none' }}>
-          Help Center
+          {t('help.eyebrow')}
         </Link>
         <span style={{ color: 'var(--muted)' }}>/</span>
         <Link
           to={`/help/search?q=${encodeURIComponent(article.category.toLowerCase())}`}
           style={{ color: 'var(--muted)', textDecoration: 'none' }}
         >
-          {article.category}
+          {getCategoryLabel(article.category, t)}
         </Link>
         <span style={{ color: 'var(--muted)' }}>/</span>
         <span style={{ color: 'var(--text)', fontWeight: 600 }}>{article.title}</span>
       </nav>
+
+      {/* English-only notice for non-English locales */}
+      {locale !== 'en' && !noteDismissed && (
+        <div
+          role="note"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '0.75rem',
+            padding: '0.75rem 1rem',
+            border: '1px solid var(--border)',
+            borderRadius: 'var(--radius)',
+            background: 'var(--surface)',
+            color: 'var(--muted)',
+            fontSize: '0.875rem',
+          }}
+        >
+          <span>{t('help.article.englishOnly')}</span>
+          <button
+            type="button"
+            onClick={dismissNote}
+            aria-label={t('help.article.dismissNote')}
+            style={{
+              background: 'none',
+              border: 'none',
+              color: 'var(--muted)',
+              cursor: 'pointer',
+              fontWeight: 700,
+              padding: '0.1rem 0.35rem',
+            }}
+          >
+            ×
+          </button>
+        </div>
+      )}
 
       {/* Article Header & Body */}
       <article
@@ -86,9 +165,11 @@ export default function HelpArticle() {
                 fontWeight: 700,
               }}
             >
-              {article.category}
+              {getCategoryLabel(article.category, t)}
             </span>
-            <span style={{ color: 'var(--muted)', fontSize: '0.8rem' }}>Updated {article.updatedAt}</span>
+            <span style={{ color: 'var(--muted)', fontSize: '0.8rem' }}>
+              {t('help.article.updated', { date: formatUpdatedDate(article.updatedAt, locale) })}
+            </span>
           </div>
           <h1 style={{ margin: 0, fontSize: '2rem', color: 'var(--text)' }}>{article.title}</h1>
           <p style={{ margin: 0, color: 'var(--muted)', fontSize: '1.05rem', lineHeight: 1.5 }}>{article.summary}</p>
@@ -97,7 +178,7 @@ export default function HelpArticle() {
         {/* Table of Contents — shown only when there are >= 2 ## headings */}
         {showToc && (
           <nav
-            aria-label="On this page"
+            aria-label={t('help.article.tocHeading')}
             style={{
               padding: '1rem 1.25rem',
               border: '1px solid var(--border)',
@@ -108,7 +189,7 @@ export default function HelpArticle() {
             }}
           >
             <span style={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.07em' }}>
-              On this page
+              {t('help.article.tocHeading')}
             </span>
             <ol style={{ margin: 0, paddingLeft: '1.25rem', display: 'grid', gap: '0.3rem' }}>
               {h2Headings.map((h) => (
@@ -146,10 +227,10 @@ export default function HelpArticle() {
             gap: '1rem',
           }}
         >
-          <span style={{ fontWeight: 600, color: 'var(--text)' }}>Was this article helpful?</span>
+          <span style={{ fontWeight: 600, color: 'var(--text)' }}>{t('help.article.helpfulQuestion')}</span>
           {feedbackGiven ? (
             <span style={{ color: 'var(--muted)', fontSize: '0.9rem' }}>
-              Thank you for your feedback!
+              {t('help.article.feedbackThanks')}
             </span>
           ) : (
             <div style={{ display: 'flex', gap: '0.75rem' }}>
@@ -166,7 +247,7 @@ export default function HelpArticle() {
                   fontWeight: 600,
                 }}
               >
-                Yes
+                {t('help.article.helpfulYes')}
               </button>
               <button
                 type="button"
@@ -181,7 +262,7 @@ export default function HelpArticle() {
                   fontWeight: 600,
                 }}
               >
-                No
+                {t('help.article.helpfulNo')}
               </button>
             </div>
           )}
@@ -191,7 +272,7 @@ export default function HelpArticle() {
       {/* Related Articles */}
       {relatedArticles.length > 0 && (
         <section style={{ display: 'grid', gap: '1rem' }}>
-          <h2 style={{ margin: 0, fontSize: '1.25rem' }}>Related Articles</h2>
+          <h2 style={{ margin: 0, fontSize: '1.25rem' }}>{t('help.article.relatedHeading')}</h2>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '1rem' }}>
             {relatedArticles.map((rel) => (
               <div
@@ -205,7 +286,7 @@ export default function HelpArticle() {
                   gap: '0.5rem',
                 }}
               >
-                <span style={{ color: 'var(--accent)', fontWeight: 700, fontSize: '0.75rem' }}>{rel.category}</span>
+                <span style={{ color: 'var(--accent)', fontWeight: 700, fontSize: '0.75rem' }}>{getCategoryLabel(rel.category, t)}</span>
                 <Link
                   to={`/help/articles/${rel.slug}`}
                   style={{
@@ -222,7 +303,7 @@ export default function HelpArticle() {
                   to={`/help/articles/${rel.slug}`}
                   style={{ color: 'var(--accent)', textDecoration: 'none', fontWeight: 700, fontSize: '0.85rem', marginTop: '0.25rem' }}
                 >
-                  Open article &rarr;
+                  {t('help.openArticleArrow')}
                 </Link>
               </div>
             ))}
@@ -233,7 +314,7 @@ export default function HelpArticle() {
       {/* Back to Help Center */}
       <div style={{ paddingBottom: '2rem' }}>
         <Link to="/help" style={{ color: 'var(--accent)', textDecoration: 'none', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}>
-          &larr; Back to Help Center
+          {t('help.article.backToHelp')}
         </Link>
       </div>
     </div>

@@ -5,9 +5,10 @@ import { CountdownDeadline } from '../components/CountdownDeadline';
 import { Text } from '../components/Text';
 import { VerifierMetricsBar } from '../components/VerifierMetricsBar';
 import { computeVerifierMetrics, CRITICAL_DAYS_THRESHOLD } from '../utils/verifierMetrics';
-import { useVerifierStore, type ValidationDecisionOutcome } from '../Zustand/Store';
+import { getDecisionUndoMs, useVerifierStore, type ValidationDecisionOutcome } from '../Zustand/Store';
 import { useOnRecovered } from '../hooks/useOnRecovered';
 import { StatusChip } from '../components/StatusChip';
+import { Skeleton } from '../components/Skeleton';
 import { filterPending } from '../utils/filterPending';
 import { sortPending, type PendingSortKey, type SortDirection } from '../utils/sortPending';
 import {
@@ -18,6 +19,7 @@ import {
 import { daysRemaining } from '../utils/dashboard';
 import { downloadCsv, toCsv } from '../utils/csv';
 import { useCurrentTime } from '../hooks/useCurrentTime';
+import { useApprovalStatus } from '../hooks/useApprovalStatus';
 import { MAX_BATCH_NOTES_LENGTH } from '../utils/batchNotes';
 
 /**
@@ -33,14 +35,49 @@ const MAX_NOTES_LENGTH = MAX_BATCH_NOTES_LENGTH;
 
 type BatchDecision = 'approve' | 'reject';
 
+/** Subtle countdown for decisions still inside their undo window. */
+function PendingDecisionBanner() {
+  const pendingDecisions = useVerifierStore((state) => state.pendingDecisions);
+  const tick = useCurrentTime(500);
+  const pending = Object.values(pendingDecisions ?? {});
+  if (pending.length === 0) return null;
+  return (
+    <div role="status" aria-live="polite" className="flex flex-col gap-1">
+      {pending.map((entry) => {
+        const seconds = Math.max(0, Math.ceil((entry.submitAt - tick) / 1000));
+        const verb = entry.decision === 'approve' ? 'Approved' : 'Rejected';
+        const noun = entry.taskIds.length === 1 ? 'milestone' : 'milestones';
+        return (
+          <Text key={entry.id} role="body" as="p" className="text-sm" style={{ color: 'var(--muted)' }}>
+            {verb} {entry.taskIds.length} {noun} - Submitting in {seconds}s
+            {entry.paused ? ' (paused)' : ''}
+          </Text>
+        );
+      })}
+    </div>
+  );
+}
+
 export default function PendingValidations() {
   const navigate = useNavigate();
   const pendingValidations = useVerifierStore((state) => state.pendingValidations);
   const validationHistory = useVerifierStore((state) => state.validationHistory);
+  const queueStatus = useVerifierStore((state) => state.queueStatus) ?? 'ready';
+  const queueError = useVerifierStore((state) => state.queueError) ?? null;
   const batchApprove = useVerifierStore((state) => state.batchApprove);
   const batchReject = useVerifierStore((state) => state.batchReject);
   const loadQueue = useVerifierStore((state) => state.loadQueue);
+  const flushDecisions = useVerifierStore((state) => state.flushDecisions);
   const now = useCurrentTime();
+
+  // Flush any decision still in its undo window when the tab goes away.
+  useEffect(() => {
+    const flush = () => { void flushDecisions?.(); };
+    window.addEventListener('pagehide', flush);
+    return () => window.removeEventListener('pagehide', flush);
+  }, [flushDecisions]);
+
+  const isQueueLoading = queueStatus === 'idle' || queueStatus === 'loading';
 
   useEffect(() => {
     void loadQueue();
@@ -193,12 +230,18 @@ export default function PendingValidations() {
       };
 
       try {
+        // The store applies the batch optimistically and holds submission
+        // for the undo window (toast with Undo), so close the modal now
+        // instead of blocking on the submission promise. Failures after
+        // the window roll tasks back to the queue with an error toast.
         const result =
           decision === 'approve'
             ? batchApprove(targetIds, trimmedNotes)
             : batchReject(targetIds, trimmedNotes);
 
-        if (result && typeof (result as Promise<ValidationDecisionOutcome[]>).then === 'function') {
+        if (result && typeof (result as Promise<ValidationDecisionOutcome[]>).then === 'function' && getDecisionUndoMs() <= 0) {
+          // Undo window disabled: submission is immediate, so report
+          // per-item failures inline and keep failed tasks selected.
           return (result as Promise<ValidationDecisionOutcome[]>)
             .then((outcomes) => {
               const failures = outcomes.filter((outcome) => !outcome.ok);
@@ -222,7 +265,9 @@ export default function PendingValidations() {
             })
             .finally(finish);
         }
-
+        if (result && typeof (result as Promise<ValidationDecisionOutcome[]>).then === 'function') {
+          (result as Promise<ValidationDecisionOutcome[]>).catch(reportError);
+        }
         setSelectedIds([]);
         finish();
         return true;
@@ -299,6 +344,8 @@ export default function PendingValidations() {
 
       <VerifierMetricsBar metrics={metrics} />
 
+      <PendingDecisionBanner />
+
       <section
         aria-label="Pending validation filters"
         className="grid gap-4 md:grid-cols-[1fr_1fr_auto] items-end"
@@ -354,23 +401,58 @@ export default function PendingValidations() {
         </div>
       </section>
 
+      {queueStatus === 'error' && queueError && (
+        <div
+          role="alert"
+          className="p-4 rounded-lg flex flex-wrap items-center justify-between gap-3 text-sm font-medium"
+          style={{
+            background: 'var(--danger-transparent, rgba(239, 68, 68, 0.1))',
+            color: 'var(--danger, #ef4444)',
+            border: '1px solid var(--danger, #ef4444)',
+          }}
+        >
+          <span>{queueError}</span>
+          <button
+            type="button"
+            onClick={() => {
+              void loadQueue({ force: true });
+            }}
+            className="px-3 py-1.5 rounded text-sm font-medium transition cursor-pointer"
+            style={{
+              background: 'var(--danger, #ef4444)',
+              color: 'white',
+              border: 'none',
+            }}
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
       <section className="border rounded-lg shadow-sm overflow-x-auto max-w-full relative" style={{ background: 'var(--bg)', borderColor: 'var(--border)' }}>
-        {sortedValidations.length === 0 ? (
-          <div className="p-12 text-center" style={{ color: 'var(--muted)' }}>
-            {pendingValidations.length === 0 ? (
-              <>
+        {isQueueLoading && pendingValidations.length === 0 ? (
+          <div className="p-6 flex flex-col gap-4" aria-label="Loading pending validations">
+            <Skeleton height={40} width="100%" ariaLabel="Loading queue header" />
+            <Skeleton height={56} width="100%" ariaLabel="Loading queue row 1" />
+            <Skeleton height={56} width="100%" ariaLabel="Loading queue row 2" />
+            <Skeleton height={56} width="100%" ariaLabel="Loading queue row 3" />
+          </div>
+        ) : sortedValidations.length === 0 ? (
+          pendingValidations.length === 0 ? (
+            queueStatus === 'ready' ? (
+              <div className="p-12 text-center" style={{ color: 'var(--muted)' }}>
                 <Text role="body" as="h3">All caught up!</Text>
                 <Text role="body" as="p" className="mt-2">There are no pending validations in your queue.</Text>
-              </>
-            ) : (
-              <>
-                <Text role="body" as="h3">No results found</Text>
-                <Text role="body" as="p" className="mt-2">
-                  No validations match your search filters. Try adjusting your search or milestone selection.
-                </Text>
-              </>
-            )}
-          </div>
+              </div>
+            ) : null
+          ) : (
+            <div className="p-12 text-center" style={{ color: 'var(--muted)' }}>
+              <Text role="body" as="h3">No results found</Text>
+              <Text role="body" as="p" className="mt-2">
+                No validations match your search filters. Try adjusting your search or milestone selection.
+              </Text>
+            </div>
+          )
         ) : (
           <table className="w-full text-left border-collapse" aria-label="Pending Validations">
             <thead>
@@ -430,9 +512,10 @@ export default function PendingValidations() {
                       />
                     </td>
                     <td className="p-4">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <Text role="body" as="p" className="font-semibold" style={{ color: 'var(--text)' }}>{task.vaultName}</Text>
                         <StatusChip status="pending_validation" size="sm" />
+                        <ApprovalStatusChip vaultId={task.vaultId} milestoneId={task.milestoneId} />
                       </div>
                       <Text role="body" as="p" className="text-sm mt-1" style={{ color: 'var(--muted)' }}>{task.milestone}</Text>
                     </td>
@@ -481,6 +564,26 @@ export default function PendingValidations() {
         error={actionError}
       />
     </div>
+  );
+}
+
+function ApprovalStatusChip({
+  vaultId,
+  milestoneId,
+}: {
+  vaultId?: string;
+  milestoneId?: string;
+}) {
+  const { status } = useApprovalStatus(vaultId, milestoneId);
+  if (!status || status.approvalThreshold <= 1) return null;
+  return (
+    <span
+      data-testid="approval-status-chip"
+      className="text-xs px-2 py-1 rounded font-medium"
+      style={{ background: 'var(--accent-transparent)', color: 'var(--accent)' }}
+    >
+      {status.approvedCount} of {status.approvalThreshold} approvals
+    </span>
   );
 }
 

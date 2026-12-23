@@ -154,6 +154,7 @@ export default function CommandPaletteShell({ palette }: CommandPaletteShellProp
               />
               <PaletteResults
                 results={results}
+                query={query}
                 activeIndex={activeIndex}
                 isLoading={isLoadingVaults}
                 onActiveIndexChange={setActiveIndex}

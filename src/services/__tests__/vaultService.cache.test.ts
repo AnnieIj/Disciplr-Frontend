@@ -2,12 +2,18 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { MASTER_VAULTS } from "../../fixtures/vaults";
 import { clearCache } from "../queryCache";
 import {
+  activityCacheKey,
   listVaults,
   getVault,
   getTransactions,
   listAllActivity,
   createVault,
 } from "../vaultService";
+import {
+  __resetSessionForTests,
+  __setSessionForTests,
+} from "../../Zustand/sessionBoundary";
+import * as api from "../api";
 
 // The service is mock-backed, so "network requests" are reads of MASTER_VAULTS.
 // Count them by spying on Object.values (used by listVaults' fetcher).
@@ -25,6 +31,7 @@ describe("vaultService caching", () => {
   afterEach(() => {
     reads.mockRestore();
     vi.useRealTimers();
+    __resetSessionForTests();
   });
 
   it("Dashboard -> Vaults -> Transactions -> Dashboard fetches vaults once", async () => {
@@ -70,5 +77,30 @@ describe("vaultService caching", () => {
   it("returns [] / undefined for unknown or hostile ids", async () => {
     expect(await getVault("__proto__x")).toBeUndefined();
     expect(await getTransactions("nope")).toEqual([]);
+  });
+
+  it("includes network in activity cache key and refetches when switching networks", async () => {
+    vi.stubEnv("VITE_API", "https://api.test");
+    const activitySpy = vi.spyOn(api, "apiListActivity").mockResolvedValue([]);
+
+    __setSessionForTests({
+      address: "GA7QYNF7SOWQ3GLR2BGMZEHXAVIRZA4KVWLTJJFC7MGXUA74P7UJVSGZ",
+      network: "TESTNET",
+    });
+    expect(activityCacheKey()).toBe("activity:testnet");
+    await listAllActivity();
+    await listAllActivity();
+    expect(activitySpy).toHaveBeenCalledTimes(1);
+
+    __setSessionForTests({
+      address: "GA7QYNF7SOWQ3GLR2BGMZEHXAVIRZA4KVWLTJJFC7MGXUA74P7UJVSGZ",
+      network: "PUBLIC",
+    });
+    expect(activityCacheKey()).toBe("activity:mainnet");
+    await listAllActivity();
+    expect(activitySpy).toHaveBeenCalledTimes(2);
+
+    activitySpy.mockRestore();
+    vi.unstubAllEnvs();
   });
 });

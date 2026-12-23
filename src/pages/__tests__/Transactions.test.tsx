@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Transactions from '../Transactions';
 import { listAllActivity, type VaultActivityRecord } from '../../services/vaultService';
@@ -47,10 +47,16 @@ function makeRecord(overrides: Partial<VaultActivityRecord> = {}): VaultActivity
   };
 }
 
+function LocationDisplay() {
+  const location = useLocation();
+  return <div data-testid="location-search">{location.search}</div>;
+}
+
 function renderTransactions(path = '/') {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <Transactions />
+      <LocationDisplay />
     </MemoryRouter>
   );
 }
@@ -226,17 +232,35 @@ describe('Transactions page', () => {
     expect(screen.getByText('Filtered total (2 transactions)')).toBeInTheDocument();
   });
 
-  it('sorts by amount descending', async () => {
+  it('sorts by amount via sortable header, updates aria-sort, URL params, and live announcement', async () => {
     mockListAllActivity.mockResolvedValueOnce(makeRecords(25));
 
     renderTransactions();
 
-    fireEvent.change(await screen.findByLabelText('Sort transactions by'), {
-      target: { value: 'amount' },
-    });
+    const whenHeader = await screen.findByRole('columnheader', { name: /When/i });
+    const amountHeader = screen.getByRole('columnheader', { name: /Amount \(USDC\)/i });
+    const eventHeader = screen.getByRole('columnheader', { name: /Event/i });
+    const feeHeader = screen.getByRole('columnheader', { name: /Fee \(USDC\)/i });
 
-    const dataRows = screen.getAllByRole('row');
-    expect(dataRows[1]).toHaveTextContent('Vault 25');
+    expect(whenHeader).toHaveAttribute('aria-sort', 'descending');
+    expect(amountHeader).toHaveAttribute('aria-sort', 'none');
+    expect(eventHeader).toHaveAttribute('aria-sort', 'none');
+    expect(feeHeader).toHaveAttribute('aria-sort', 'none');
+
+    const amountButton = screen.getByRole('button', { name: /Amount \(USDC\)/i });
+    fireEvent.click(amountButton);
+
+    expect(amountHeader).toHaveAttribute('aria-sort', 'ascending');
+    expect(whenHeader).toHaveAttribute('aria-sort', 'none');
+    expect(screen.getByTestId('location-search')).toHaveTextContent('?sort=amount&dir=asc');
+    expect(screen.getAllByRole('row')[1]).toHaveTextContent('Vault 1');
+
+    fireEvent.click(amountButton);
+
+    expect(amountHeader).toHaveAttribute('aria-sort', 'descending');
+    expect(screen.getByTestId('location-search')).toHaveTextContent('?sort=amount&dir=desc');
+    expect(screen.getAllByRole('row')[1]).toHaveTextContent('Vault 25');
+    expect(screen.getByRole('status')).toHaveTextContent('Sorted by amount, descending');
   });
 
   it('paginates to page 2 and clamps an oversized URL page to the last page', async () => {

@@ -2,6 +2,8 @@ import { Link } from "react-router-dom";
 import { StatusChip } from "../StatusChip";
 import { Text } from "../Text";
 import { WalletConnectButton } from "../Wallet/WalletConnectButton";
+import type { WalletNetwork } from "../../context/WalletContext";
+import { useVaultStatementExport } from "../../hooks/useVaultStatementExport";
 import { formatUsdc } from "../../utils/format";
 import { createVaultPrefillFromVault } from "../../utils/vaultPrefill";
 import {
@@ -17,6 +19,7 @@ import "./vaultDetail.css";
 export interface VaultHeaderCardProps {
   vault: Vault;
   walletAddress: string | null;
+  walletNetwork?: WalletNetwork | null;
   isActive: boolean;
   isVaultActionPending: boolean;
   authResults: Record<VaultAction, VaultActionAuth>;
@@ -27,12 +30,16 @@ export interface VaultHeaderCardProps {
 export function VaultHeaderCard({
   vault,
   walletAddress,
+  walletNetwork = null,
   isActive,
   isVaultActionPending,
   authResults,
   onConnectDemo,
   onActionClick,
 }: VaultHeaderCardProps) {
+  const { exportStatement, isExportLoading, exportError } =
+    useVaultStatementExport(vault, walletNetwork);
+
   return (
     <VaultCard className="vault-card--spaced">
       <div className="vault-header">
@@ -47,6 +54,16 @@ export function VaultHeaderCard({
             {formatUsdc(vault.amount)}{" "}
             <span className="vault-header__currency">{vault.currency}</span>
           </Text>
+          <button
+            type="button"
+            onClick={() => void exportStatement()}
+            disabled={isExportLoading}
+            className="vault-btn vault-header__statement-btn"
+          >
+            {isExportLoading
+              ? "Generating statement…"
+              : "Download statement (PDF)"}
+          </button>
         </div>
 
         {!walletAddress ? (
@@ -107,6 +124,12 @@ export function VaultHeaderCard({
           </div>
         )}
       </div>
+
+      {exportError && (
+        <div role="alert" className="vault-alert vault-alert--spaced-top">
+          {exportError}
+        </div>
+      )}
 
       {walletAddress &&
         isActive &&

@@ -133,6 +133,9 @@ export default function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
           <NavLink to="/vaults/create" className="mobile-drawer-link" onClick={handleClose}>
             Create Vault
           </NavLink>
+          <NavLink to="/settings/privacy" className="mobile-drawer-link" onClick={handleClose}>
+            Privacy & Data
+          </NavLink>
           {isDemo && (
             <button
               type="button"

@@ -12,6 +12,33 @@ import type { ReactNode, CSSProperties } from 'react'
 import { ChartLegend, type ChartLegendEntry } from '../components/ChartLegend'
 import type { AnalyticsSeriesColors, AnalyticsChartTokens } from './analyticsTheme'
 import Skeleton from '../components/Skeleton'
+import { useT, type MessageKey, type TranslateFn } from '../i18n'
+import { formatNumber } from '../utils/format'
+
+const VAULT_STATUS_KEYS: Record<string, MessageKey> = {
+  Completed: 'analytics.charts.vaultStatus.completed',
+  Active: 'analytics.charts.vaultStatus.active',
+  Failed: 'analytics.charts.vaultStatus.failed',
+  Cancelled: 'analytics.charts.vaultStatus.cancelled',
+}
+
+const PERIOD_KEYS: Record<string, MessageKey> = {
+  '7d': 'analytics.period.7d',
+  '30d': 'analytics.period.30d',
+  '90d': 'analytics.period.90d',
+  '1y': 'analytics.period.1y',
+  All: 'analytics.period.all',
+}
+
+function statusLabel(name: string, t: TranslateFn): string {
+  const key = VAULT_STATUS_KEYS[name]
+  return key ? t(key) : name
+}
+
+function periodLabel(period: string, t: TranslateFn): string {
+  const key = PERIOD_KEYS[period]
+  return key ? t(key) : period
+}
 
 // ─── Local helpers ────────────────────────────────────────────────────────────
 
@@ -76,7 +103,7 @@ export type AnalyticsChartsProps = {
   chartData: PeriodRow[]
   period: string
   vaultStatusData: { name: string; value: number }[]
-  teamChartData: { name: string; rate: number }[]
+  teamChartData?: { name: string; rate: number }[]
   showComparison: boolean
   chartAnimationEnabled: boolean
   tooltipStyle: object
@@ -95,8 +122,11 @@ export default function AnalyticsCharts({
   seriesColors, chartTokens, successLegendEntries, capitalLegendEntries,
   isLoading,
 }: AnalyticsChartsProps) {
+  const t = useT()
+  const teamData = teamChartData ?? []
   const hasChartData = chartData.length > 0
-  const emptyMsg = `No data for this period (${period}).`
+  const shownPeriod = periodLabel(period, t)
+  const emptyMsg = t('analytics.charts.emptyWithPeriod', { period: shownPeriod })
 
   if (section === 'performance') {
     return (
@@ -104,10 +134,10 @@ export default function AnalyticsCharts({
 
         {/* Success Rate */}
         <Card>
-          <ChartTitle>Success Rate Over Time</ChartTitle>
+          <ChartTitle>{t('analytics.charts.successTitle')}</ChartTitle>
           <ChartSummary>
-            Line chart summarizing success and failure percentages for the selected {period} period.
-            {showComparison ? ' Previous period success rate is included for comparison.' : ''}
+            {t('analytics.charts.successSummary', { period: shownPeriod })}
+            {showComparison ? ` ${t('analytics.charts.successSummaryComparison')}` : ''}
           </ChartSummary>
           {isLoading ? <Skeleton data-testid="chart-skeleton" /> : !hasChartData ? <EmptyState message={emptyMsg} /> : (
             <>
@@ -117,10 +147,10 @@ export default function AnalyticsCharts({
                   <XAxis dataKey="name" stroke={seriesColors.axis} tick={{ fill: seriesColors.axis, fontSize: 11 }} />
                   <YAxis stroke={seriesColors.axis} tick={{ fill: seriesColors.axis, fontSize: 11 }} unit="%" />
                   <Tooltip {...tooltipStyle} />
-                  <Line type="monotone" dataKey="success" stroke={seriesColors.success} strokeWidth={2.5} dot={{ r: 3, fill: seriesColors.success }} name="This Period %" isAnimationActive={chartAnimationEnabled} />
-                  <Line type="monotone" dataKey="failed" stroke={seriesColors.failed} strokeWidth={2} dot={{ r: 2, fill: seriesColors.failed }} name="Failed %" strokeDasharray="4 2" isAnimationActive={chartAnimationEnabled} />
+                  <Line type="monotone" dataKey="success" stroke={seriesColors.success} strokeWidth={2.5} dot={{ r: 3, fill: seriesColors.success }} name={t('analytics.chart.thisPeriod')} isAnimationActive={chartAnimationEnabled} />
+                  <Line type="monotone" dataKey="failed" stroke={seriesColors.failed} strokeWidth={2} dot={{ r: 2, fill: seriesColors.failed }} name={t('analytics.chart.failed')} strokeDasharray="4 2" isAnimationActive={chartAnimationEnabled} />
                   {showComparison && (
-                    <Line type="monotone" dataKey="prevSuccess" stroke={seriesColors.comparison} strokeWidth={1.5} dot={false} name="Prev Period %" strokeDasharray="6 3" isAnimationActive={chartAnimationEnabled} />
+                    <Line type="monotone" dataKey="prevSuccess" stroke={seriesColors.comparison} strokeWidth={1.5} dot={false} name={t('analytics.chart.prevPeriodPercent')} strokeDasharray="6 3" isAnimationActive={chartAnimationEnabled} />
                   )}
                 </LineChart>
               </ResponsiveContainer>
@@ -133,10 +163,10 @@ export default function AnalyticsCharts({
 
         {/* Capital Locked */}
         <Card>
-          <ChartTitle>Capital Locked Over Time</ChartTitle>
+          <ChartTitle>{t('analytics.charts.capitalTitle')}</ChartTitle>
           <ChartSummary>
-            Area chart showing USDC capital locked over the selected {period} period.
-            {showComparison ? ' Previous period capital is shown as a comparison area.' : ''}
+            {t('analytics.charts.capitalSummary', { period: shownPeriod })}
+            {showComparison ? ` ${t('analytics.charts.capitalSummaryComparison')}` : ''}
           </ChartSummary>
           {isLoading ? <Skeleton data-testid="chart-skeleton" /> : !hasChartData ? <EmptyState message={emptyMsg} /> : (
             <>
@@ -156,9 +186,9 @@ export default function AnalyticsCharts({
                   <XAxis dataKey="name" stroke={seriesColors.axis} tick={{ fill: seriesColors.axis, fontSize: 11 }} />
                   <YAxis stroke={seriesColors.axis} tick={{ fill: seriesColors.axis, fontSize: 11 }} />
                   <Tooltip {...tooltipStyle} />
-                  <Area type="monotone" dataKey="capital" stroke={seriesColors.success} strokeWidth={2.5} fill="url(#capGrad)" name="USDC Locked" isAnimationActive={chartAnimationEnabled} />
+                  <Area type="monotone" dataKey="capital" stroke={seriesColors.success} strokeWidth={2.5} fill="url(#capGrad)" name={t('analytics.chart.usdcLocked')} isAnimationActive={chartAnimationEnabled} />
                   {showComparison && (
-                    <Area type="monotone" dataKey="prevCapital" stroke={seriesColors.comparison} strokeWidth={1.5} fill="url(#prevCapGrad)" name="Prev Period" strokeDasharray="5 3" isAnimationActive={chartAnimationEnabled} />
+                    <Area type="monotone" dataKey="prevCapital" stroke={seriesColors.comparison} strokeWidth={1.5} fill="url(#prevCapGrad)" name={t('analytics.chart.prevPeriod')} strokeDasharray="5 3" isAnimationActive={chartAnimationEnabled} />
                   )}
                 </AreaChart>
               </ResponsiveContainer>
@@ -171,9 +201,9 @@ export default function AnalyticsCharts({
 
         {/* Milestone Trend */}
         <Card>
-          <ChartTitle>Milestone Completion Trend</ChartTitle>
+          <ChartTitle>{t('analytics.charts.milestoneTitle')}</ChartTitle>
           <ChartSummary>
-            Bar chart showing completed milestone counts for each point in the selected {period} period.
+            {t('analytics.charts.milestoneSummary', { period: shownPeriod })}
           </ChartSummary>
           {isLoading ? <Skeleton data-testid="chart-skeleton" /> : !hasChartData ? <EmptyState message={emptyMsg} /> : (
             <ResponsiveContainer width="100%" height={220}>
@@ -182,7 +212,7 @@ export default function AnalyticsCharts({
                 <XAxis dataKey="name" stroke={seriesColors.axis} tick={{ fill: seriesColors.axis, fontSize: 11 }} />
                 <YAxis stroke={seriesColors.axis} tick={{ fill: seriesColors.axis, fontSize: 11 }} />
                 <Tooltip {...tooltipStyle} />
-                <Bar dataKey="milestones" fill={seriesColors.milestone} radius={[4, 4, 0, 0]} name="Milestones Completed" isAnimationActive={chartAnimationEnabled} />
+                <Bar dataKey="milestones" fill={seriesColors.milestone} radius={[4, 4, 0, 0]} name={t('analytics.chart.milestonesCompleted')} isAnimationActive={chartAnimationEnabled} />
               </BarChart>
             </ResponsiveContainer>
           )}
@@ -194,7 +224,7 @@ export default function AnalyticsCharts({
 
   if (section === 'donut') {
     if (isLoading) return <Skeleton height={180} data-testid="chart-skeleton" />
-    if (vaultStatusData.length === 0) return <EmptyState message="No data for this period." />
+    if (vaultStatusData.length === 0) return <EmptyState message={t('analytics.charts.empty')} />
     return (
       <>
         <ResponsiveContainer width="100%" height={180}>
@@ -211,7 +241,7 @@ export default function AnalyticsCharts({
           {vaultStatusData.map((entry, i) => (
             <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.8rem', color: 'var(--muted)' }}>
               <span style={{ width: 9, height: 9, borderRadius: '50%', background: seriesColors.pie[i], display: 'inline-block' }} />
-              {entry.name} ({entry.value})
+              {statusLabel(entry.name, t)} ({formatNumber(entry.value)})
             </div>
           ))}
         </div>
@@ -221,10 +251,10 @@ export default function AnalyticsCharts({
 
   // section === 'team'
   if (isLoading) return <Skeleton height={160} data-testid="chart-skeleton" />
-  if (teamChartData.length === 0) return <EmptyState message={emptyMsg} />
+  if (teamData.length === 0) return <EmptyState message={emptyMsg} />
   return (
     <ResponsiveContainer width="100%" height={160}>
-      <BarChart data={teamChartData}>
+      <BarChart data={teamData}>
         <XAxis dataKey="name" stroke={seriesColors.axis} tick={{ fill: seriesColors.axis, fontSize: 11 }} />
         <YAxis stroke={seriesColors.axis} tick={{ fill: seriesColors.axis, fontSize: 11 }} unit="%" />
         <Bar dataKey="rate" fill={seriesColors.success} radius={[4, 4, 0, 0]} isAnimationActive={chartAnimationEnabled} />

@@ -93,27 +93,40 @@ export const vaultStatusData = [
   { name: 'Failed', value: 4 },
 ]
 
-export const milestoneTypes = [
-  { type: 'Daily Exercise', count: 12 },
-  { type: 'Study Goal', count: 9 },
-  { type: 'No Spending', count: 7 },
-  { type: 'Reading', count: 5 },
-  { type: 'Sleep Schedule', count: 3 },
+export type MilestoneTypeId =
+  | 'dailyExercise'
+  | 'studyGoal'
+  | 'noSpending'
+  | 'reading'
+  | 'sleepSchedule'
+
+export const milestoneTypes: { id: MilestoneTypeId; count: number }[] = [
+  { id: 'dailyExercise', count: 12 },
+  { id: 'studyGoal', count: 9 },
+  { id: 'noSpending', count: 7 },
+  { id: 'reading', count: 5 },
+  { id: 'sleepSchedule', count: 3 },
 ]
 
-// Benchmarking data
-export function computeBenchmarkData(kpis: { averageSuccessRate: number; totalMilestones: number; streak?: number; avgDuration?: number }) {
-  return [
-    { metric: 'Success Rate', you: Math.round(kpis.averageSuccessRate), platform: 68, unit: '%' },
-    { metric: 'Avg Duration', you: kpis.avgDuration ?? 0, platform: 14, unit: 'd' },
-    { metric: 'Streak', you: kpis.streak ?? 0, platform: 3, unit: '' },
-    { metric: 'Milestones/mo', you: kpis.totalMilestones, platform: 5, unit: '' },
-  ]
+export type BenchmarkMetricId =
+  | 'successRate'
+  | 'avgDuration'
+  | 'streak'
+  | 'milestonesPerMonth'
+
+export type BenchmarkMetric = {
+  id: BenchmarkMetricId
+  you: number
+  platform: number
+  unit: '%' | 'd' | ''
 }
 
-export const TEAM_CHART_DATA = [
-  { name: 'Alice', rate: 94 },
-  { name: 'Bob', rate: 78 },
-  { name: 'Carol', rate: 88 },
-  { name: 'Dave', rate: 65 },
-]
+// Benchmarking data
+export function computeBenchmarkData(kpis: { averageSuccessRate: number; totalMilestones: number; streak?: number; avgDuration?: number }): BenchmarkMetric[] {
+  return [
+    { id: 'successRate', you: Math.round(kpis.averageSuccessRate), platform: 68, unit: '%' },
+    { id: 'avgDuration', you: kpis.avgDuration ?? 0, platform: 14, unit: 'd' },
+    { id: 'streak', you: kpis.streak ?? 0, platform: 3, unit: '' },
+    { id: 'milestonesPerMonth', you: kpis.totalMilestones, platform: 5, unit: '' },
+  ]
+}

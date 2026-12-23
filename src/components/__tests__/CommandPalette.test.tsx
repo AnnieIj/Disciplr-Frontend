@@ -472,6 +472,26 @@ describe("CommandPalette", () => {
       expect.objectContaining({ type: "disciplr:open-shortcuts" }),
     );
   });
+
+  it("lists matching help articles under Help and navigates on Enter", async () => {
+    const user = await openPaletteAfterRender();
+    const input = screen.getByRole("textbox", {
+      name: /search vaults and actions/i,
+    });
+
+    await user.type(input, "trustline");
+
+    const helpOption = await screen.findByRole("option", {
+      name: /USDC trustlines/i,
+    });
+    expect(helpOption).toHaveTextContent(/Help/i);
+
+    await user.keyboard("{Enter}");
+
+    expect(screen.getByTestId("current-path")).toHaveTextContent(
+      "/help/articles/usdc-trustlines",
+    );
+  });
 });
 
 async function openPaletteAfterRender() {

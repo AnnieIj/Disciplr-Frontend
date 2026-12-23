@@ -1,11 +1,27 @@
 export type TransactionSortKey = "timestamp" | "amount" | "fee" | "type";
 export type TransactionSortDir = "asc" | "desc";
 
+export type HistorySortKey = "decidedAt" | "vaultName" | "milestone" | "status";
+export const HISTORY_SORT_KEYS: readonly HistorySortKey[] = [
+  "decidedAt",
+  "vaultName",
+  "milestone",
+  "status",
+];
+
 interface SortableTransaction {
   timestamp?: Date | string | number | null;
   amount?: number | null;
   fee?: number | null;
   type?: string | null;
+}
+
+interface SortableHistoryItem {
+  decidedAt?: Date | string | number | null;
+  deadline?: Date | string | number | null;
+  vaultName?: string | null;
+  milestone?: string | null;
+  status?: string | null;
 }
 
 type SortValue = number | string | null;
@@ -63,6 +79,50 @@ export function sortTransactions<T extends SortableTransaction>(
     .sort((left, right) => {
       const leftValue = sortValue(left.row, key);
       const rightValue = sortValue(right.row, key);
+      const missing = compareMissing(leftValue, rightValue);
+      if (missing !== null) return missing;
+
+      const primary =
+        typeof leftValue === "number" && typeof rightValue === "number"
+          ? leftValue - rightValue
+          : String(leftValue).localeCompare(String(rightValue), undefined, {
+              sensitivity: "base",
+            });
+
+      if (primary !== 0) return primary * direction;
+      return left.index - right.index;
+    })
+    .map(({ row }) => row);
+}
+
+function historySortValue<T extends SortableHistoryItem>(
+  row: T,
+  key: HistorySortKey,
+): SortValue {
+  switch (key) {
+    case "decidedAt":
+      return timestampValue(row.decidedAt ?? row.deadline);
+    case "vaultName":
+      return row.vaultName ?? null;
+    case "milestone":
+      return row.milestone ?? null;
+    case "status":
+      return row.status ?? null;
+  }
+}
+
+export function sortHistory<T extends SortableHistoryItem>(
+  rows: T[],
+  key: HistorySortKey,
+  dir: TransactionSortDir,
+): T[] {
+  const direction = dir === "asc" ? 1 : -1;
+
+  return rows
+    .map((row, index) => ({ row, index }))
+    .sort((left, right) => {
+      const leftValue = historySortValue(left.row, key);
+      const rightValue = historySortValue(right.row, key);
       const missing = compareMissing(leftValue, rightValue);
       if (missing !== null) return missing;
 

@@ -1,6 +1,20 @@
 import type { Period } from '../../utils/periodParam'
+import { useT, type MessageKey } from '../../i18n'
 
 const PERIODS: Period[] = ['7d', '30d', '90d', '1y', 'All']
+
+const PERIOD_LABEL_KEYS: Record<Period, MessageKey> = {
+  '7d': 'analytics.period.7d',
+  '30d': 'analytics.period.30d',
+  '90d': 'analytics.period.90d',
+  '1y': 'analytics.period.1y',
+  All: 'analytics.period.all',
+}
+
+const RANGE_ERROR_KEYS: Record<string, MessageKey> = {
+  'Enter valid start and end dates.': 'analytics.range.errorValidDates',
+  'Start date must be on or before end date.': 'analytics.range.errorOrder',
+}
 
 export type RangePickerProps = {
   period: Period
@@ -39,6 +53,10 @@ export function RangePicker({
   onToggleComparison,
   onToggleMovingAverage,
 }: RangePickerProps) {
+  const t = useT()
+  const translatedRangeError = dateRangeError
+    ? (RANGE_ERROR_KEYS[dateRangeError] ? t(RANGE_ERROR_KEYS[dateRangeError]) : dateRangeError)
+    : null
   const rangeInputState = customRangeActive
     ? ' is-active'
     : dateRangeError
@@ -62,7 +80,7 @@ export function RangePicker({
             }}
             aria-pressed={period === p && !customRangeActive}
           >
-            {p}
+            {t(PERIOD_LABEL_KEYS[p])}
           </button>
         ))}
       </div>
@@ -73,14 +91,14 @@ export function RangePicker({
       {/* Custom Date Range */}
       <div className="analytics-custom-range">
         <span className={`analytics-custom-label${customRangeActive ? ' is-active' : ''}`}>
-          Custom:
+          {t('analytics.range.custom')}
         </span>
         <input
           type="date"
           className={`analytics-input${rangeInputState}`}
           value={customFrom}
           onChange={(e) => onFromChange(e.target.value)}
-          aria-label="Custom range start date"
+          aria-label={t('analytics.range.startAria')}
           aria-invalid={dateRangeError ? true : undefined}
           aria-describedby={dateRangeError ? 'custom-range-error' : undefined}
         />
@@ -91,18 +109,18 @@ export function RangePicker({
           value={customTo}
           min={customFrom || undefined}
           onChange={(e) => onToChange(e.target.value)}
-          aria-label="Custom range end date"
+          aria-label={t('analytics.range.endAria')}
           aria-invalid={dateRangeError ? true : undefined}
           aria-describedby={dateRangeError ? 'custom-range-error' : undefined}
         />
         {(customFrom || customTo) && (
-          <button className="action-btn analytics-clear-btn" onClick={onClearRange} aria-label="Clear custom date range">
-            ✕ Clear
+          <button className="action-btn analytics-clear-btn" onClick={onClearRange} aria-label={t('analytics.range.clearAria')}>
+            {t('analytics.range.clear')}
           </button>
         )}
-        {dateRangeError && (
+        {translatedRangeError && (
           <span id="custom-range-error" role="alert" className="analytics-range-error">
-            {dateRangeError}
+            {translatedRangeError}
           </span>
         )}
       </div>
@@ -115,15 +133,15 @@ export function RangePicker({
         className={`toggle-btn${showComparison ? ' active' : ''}`}
         onClick={onToggleComparison}
       >
-        {showComparison ? '✓' : ''} Compare Periods
+        {showComparison ? '✓' : ''} {t('analytics.range.compare')}
       </button>
       <button
         className={`toggle-btn${showMovingAverage ? ' active' : ''}`}
         onClick={onToggleMovingAverage}
         aria-pressed={showMovingAverage}
-        title={`Toggle ${movingAverageWindow}-point moving average overlay on Success Rate chart`}
+        title={t('analytics.range.movingAvgTitle', { count: movingAverageWindow })}
       >
-        {showMovingAverage ? '✓' : ''} Moving Avg
+        {showMovingAverage ? '✓' : ''} {t('analytics.range.movingAvg')}
       </button>
     </>
   )

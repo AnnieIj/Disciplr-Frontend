@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { apiListPendingValidations, apiSubmitValidation } from "../api";
+import {
+  apiApproveMilestone,
+  apiGetApprovalStatus,
+  apiListPendingValidations,
+  apiSubmitValidation,
+  parseApprovalStatus,
+} from "../api";
 
 const apiResponse = (data: unknown, status = 200) => ({
   ok: status >= 200 && status < 300,
@@ -97,6 +103,67 @@ describe("verifier queue API helpers", () => {
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toBe("https://api.test/api/vaults/vault-1/fail");
     expect(JSON.parse(String(init.body))).toMatchObject({ reason: "evidence missing" });
+  });
+
+  it("fetches and parses milestone approval status", async () => {
+    fetchMock.mockResolvedValueOnce(
+      apiResponse({
+        milestone: { id: "m-1" },
+        approvalStatus: {
+          approvedCount: 1,
+          approvalThreshold: 3,
+          isApproved: false,
+          approvals: ["GVERIFIER"],
+        },
+      }),
+    );
+
+    const status = await apiGetApprovalStatus("vault-1", "m-1");
+
+    expect(status).toEqual({
+      approvedCount: 1,
+      approvalThreshold: 3,
+      isApproved: false,
+      approvals: ["GVERIFIER"],
+    });
+    expect(String(fetchMock.mock.calls[0][0])).toBe(
+      "https://api.test/api/vaults/vault-1/milestones/m-1/approval-status",
+    );
+  });
+
+  it("rejects malformed approval status payloads", () => {
+    expect(parseApprovalStatus({ approvalStatus: { approvedCount: 1 } }).ok).toBe(false);
+    expect(parseApprovalStatus(null).ok).toBe(false);
+  });
+
+  it("posts a milestone approval to the approve endpoint", async () => {
+    fetchMock.mockResolvedValueOnce(apiResponse({}));
+
+    const result = await apiApproveMilestone({
+      vaultId: "vault-1",
+      milestoneId: "m-1",
+      verifier: "GVERIFIER",
+    });
+
+    expect(result).toEqual({ alreadyApproved: false });
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("https://api.test/api/vaults/vault-1/milestones/m-1/approve");
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(String(init.body))).toEqual({ verifier: "GVERIFIER" });
+  });
+
+  it("treats a 409 already-approved response as success", async () => {
+    fetchMock.mockResolvedValueOnce(
+      apiResponse({ error: "Already approved" }, 409),
+    );
+
+    const result = await apiApproveMilestone({
+      vaultId: "vault-1",
+      milestoneId: "m-1",
+      verifier: "GVERIFIER",
+    });
+
+    expect(result).toEqual({ alreadyApproved: true });
   });
 
   it("does not fetch when the API is unset", async () => {

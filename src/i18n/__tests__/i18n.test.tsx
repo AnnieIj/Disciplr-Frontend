@@ -1,17 +1,19 @@
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import {
   LocaleProvider,
   useLocale,
   useT,
   en,
-  es,
   LOCALE_STORAGE_KEY,
   resetMissingKeyWarnings,
+  resetCatalogLoadWarnings,
+  resetCatalogLoaderCache,
   type PartialMessageCatalog,
   type Locale,
 } from '../index';
+import { es } from '../es';
 import LanguageSelector from '../../components/LanguageSelector';
 import Home from '../../pages/Home';
 import { formatUsdc, setFormatLocale, setTestLocale } from '../../utils/format';
@@ -36,12 +38,24 @@ vi.mock('../../components/Wallet/WalletConnectButton', () => ({
   default: () => <button type="button">Connect Wallet</button>,
 }));
 
+function createDeferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
 beforeEach(() => {
   localStorage.clear();
   document.documentElement.lang = 'en';
   setTestLocale(null);
   setFormatLocale(null);
   resetMissingKeyWarnings();
+  resetCatalogLoadWarnings();
+  resetCatalogLoaderCache();
 });
 
 afterEach(() => {
@@ -52,7 +66,7 @@ afterEach(() => {
 describe('i18n — LocaleProvider, useT, and LanguageSelector', () => {
   test('switching to the second locale changes the Home heading text and updates document.documentElement.lang', () => {
     render(
-      <LocaleProvider>
+      <LocaleProvider catalogs={{ en, es }}>
         <MemoryRouter>
           <LanguageSelector />
           <Home />
@@ -76,6 +90,151 @@ describe('i18n — LocaleProvider, useT, and LanguageSelector', () => {
         name: es['home.hero.title'] as string,
       }),
     ).toBeInTheDocument();
+  });
+
+  test('selecting es shows English until the mocked loader resolves, then Spanish, and updates document.documentElement.lang only once loaded', async () => {
+    const deferred = createDeferred<PartialMessageCatalog>();
+    const catalogLoader = vi.fn(() => deferred.promise);
+
+    render(
+      <LocaleProvider catalogLoader={catalogLoader}>
+        <MemoryRouter>
+          <LanguageSelector />
+          <Home />
+        </MemoryRouter>
+      </LocaleProvider>,
+    );
+
+    expect(document.documentElement.lang).toBe('en');
+    expect(
+      screen.getByRole('heading', { level: 1, name: en['home.hero.title'] }),
+    ).toBeInTheDocument();
+
+    const selector = screen.getByRole('combobox', { name: 'Language' });
+    fireEvent.change(selector, { target: { value: 'es' } });
+
+    // Still English and lang="en" while the catalog is loading.
+    expect(catalogLoader).toHaveBeenCalledWith('es');
+    expect(document.documentElement.lang).toBe('en');
+    expect(screen.getByRole('status', { name: 'Loading language' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 1, name: en['home.hero.title'] }),
+    ).toBeInTheDocument();
+
+    await act(async () => {
+      deferred.resolve(es);
+      await deferred.promise;
+    });
+
+    expect(document.documentElement.lang).toBe('es');
+    expect(screen.queryByRole('status', { name: 'Loading language' })).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', {
+        level: 1,
+        name: es['home.hero.title'] as string,
+      }),
+    ).toBeInTheDocument();
+  });
+
+  test('selecting es then en before resolution ends in English', async () => {
+    const deferred = createDeferred<PartialMessageCatalog>();
+    const catalogLoader = vi.fn(() => deferred.promise);
+
+    function Switcher() {
+      const { locale, setLocale, t } = useLocale();
+      return (
+        <div>
+          <span data-testid="locale">{locale}</span>
+          <span data-testid="title">{t('home.hero.title')}</span>
+          <button type="button" onClick={() => setLocale('es')}>
+            ES
+          </button>
+          <button type="button" onClick={() => setLocale('en')}>
+            EN
+          </button>
+        </div>
+      );
+    }
+
+    render(
+      <LocaleProvider catalogLoader={catalogLoader}>
+        <Switcher />
+      </LocaleProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'ES' }));
+    fireEvent.click(screen.getByRole('button', { name: 'EN' }));
+
+    await act(async () => {
+      deferred.resolve(es);
+      await deferred.promise;
+    });
+
+    expect(screen.getByTestId('locale')).toHaveTextContent('en');
+    expect(screen.getByTestId('title')).toHaveTextContent(en['home.hero.title']);
+    expect(document.documentElement.lang).toBe('en');
+  });
+
+  test('a rejected loader keeps English and warns once', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const catalogLoader = vi.fn(() => Promise.reject(new Error('network error')));
+
+    function Switcher() {
+      const { locale, setLocale, isLoadingLocale, t } = useLocale();
+      return (
+        <div>
+          <span data-testid="locale">{locale}</span>
+          <span data-testid="loading">{String(isLoadingLocale)}</span>
+          <span data-testid="title">{t('home.hero.title')}</span>
+          <button type="button" onClick={() => setLocale('es')}>
+            ES
+          </button>
+        </div>
+      );
+    }
+
+    render(
+      <LocaleProvider catalogLoader={catalogLoader}>
+        <Switcher />
+      </LocaleProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'ES' }));
+    await waitFor(() => {
+      expect(screen.getByTestId('loading')).toHaveTextContent('false');
+    });
+
+    expect(screen.getByTestId('locale')).toHaveTextContent('en');
+    expect(screen.getByTestId('title')).toHaveTextContent(en['home.hero.title']);
+    expect(document.documentElement.lang).toBe('en');
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+
+    // Retrying a failed locale still warns only once.
+    fireEvent.click(screen.getByRole('button', { name: 'ES' }));
+    await waitFor(() => {
+      expect(screen.getByTestId('loading')).toHaveTextContent('false');
+    });
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+  });
+
+  test('preloads non-English catalog on LanguageSelector hover and focus', async () => {
+    const deferred = createDeferred<PartialMessageCatalog>();
+    const catalogLoader = vi.fn(() => deferred.promise);
+
+    render(
+      <LocaleProvider catalogLoader={catalogLoader}>
+        <LanguageSelector />
+      </LocaleProvider>,
+    );
+
+    const selector = screen.getByRole('combobox', { name: 'Language' });
+    fireEvent.mouseEnter(selector);
+    expect(catalogLoader).toHaveBeenCalledWith('es');
+
+    await act(async () => {
+      deferred.resolve(es);
+      await deferred.promise;
+    });
   });
 
   test('a missing key in a non-English locale renders the English fallback and calls console.warn once', () => {
@@ -125,7 +284,7 @@ describe('i18n — LocaleProvider, useT, and LanguageSelector', () => {
     }
 
     render(
-      <LocaleProvider initialLocale="en">
+      <LocaleProvider initialLocale="en" catalogs={{ en, es }}>
         <LocaleSwitcher />
       </LocaleProvider>,
     );
@@ -173,6 +332,39 @@ describe('i18n — LocaleProvider, useT, and LanguageSelector', () => {
     );
   });
 
+  test('a locale change in one provider updates another provider and html lang', async () => {
+    render(
+      <>
+        <LocaleProvider initialLocale="en">
+          <LanguageSelector />
+        </LocaleProvider>
+        <LocaleProvider initialLocale="en">
+          <LanguageSelector />
+        </LocaleProvider>
+      </>,
+    );
+
+    const selectors = screen.getAllByRole('combobox');
+    expect(selectors).toHaveLength(2);
+    expect(selectors[1]).toHaveValue('en');
+
+    fireEvent.change(selectors[0], { target: { value: 'es' } });
+    const raw = localStorage.getItem('disciplr:cross-tab:locale');
+    if (raw) {
+      window.dispatchEvent(
+        new StorageEvent('storage', {
+          key: 'disciplr:cross-tab:locale',
+          newValue: raw,
+        }),
+      );
+    }
+
+    await waitFor(() => {
+      expect(selectors[1]).toHaveValue('es');
+    });
+    expect(document.documentElement.lang).toBe('es');
+  });
+
   test('handles localStorage errors gracefully without throwing', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new Error('SecurityError');
@@ -182,7 +374,7 @@ describe('i18n — LocaleProvider, useT, and LanguageSelector', () => {
     });
 
     render(
-      <LocaleProvider>
+      <LocaleProvider catalogs={{ en, es }}>
         <LanguageSelector />
       </LocaleProvider>,
     );

@@ -1,9 +1,7 @@
-import { useMemo } from "react";
 import { Text } from "./Text";
 import { SafeLink } from "./SafeLink";
 import { EmptyState } from "./EmptyState";
 import { AlertTriangle, Loader2 } from "lucide-react";
-import { logger } from "../utils/logger";
 import type { Milestone, MilestoneStatus } from "../types/vault";
 import { analyzeMilestones } from "../utils/vaultState";
 import { formatDateTime } from "../utils/format";

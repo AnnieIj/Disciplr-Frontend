@@ -15,7 +15,7 @@ const PROTECTED_PATTERNS = new Set<string>([
 const CONCRETE_PARAMS: Record<string, string> = {
   '/vaults/:id': '/vaults/1',
   '/vaults/:id/transactions': '/vaults/1/transactions',
-  '/verifier/queue/:vaultId': '/verifier/queue/v1',
+  '/verifier/queue/:vaultId': '/verifier/queue/v-101', // fixture task id from src/fixtures/validations.ts
   '/help/articles/:slug': '/help/articles/getting-started',
   '*': '/this-route-does-not-exist',
 }

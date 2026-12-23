@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 import { ANALYTICS_EXPORT_ERROR, useAnalyticsExport } from '../useAnalyticsExport'
+import { LocaleProvider } from '../../i18n'
 import { downloadCsv, toCsv } from '../../utils/csv'
 import type { KpiMetrics } from '../../utils/analyticsKpis'
 
@@ -64,6 +65,7 @@ function options(overrides: Partial<Parameters<typeof useAnalyticsExport>[0]> = 
 beforeEach(() => {
   jsPDFImport.mockClear()
   jsPDFCtor.mockClear()
+  pdfDoc.text.mockClear()
   vi.mocked(toCsv).mockClear()
   vi.mocked(downloadCsv).mockClear()
 })
@@ -82,6 +84,24 @@ describe('useAnalyticsExport', () => {
     expect(jsPDFCtor).toHaveBeenCalledTimes(1)
     expect(pdfDoc.save).toHaveBeenCalledWith('disciplr-report-30d.pdf')
     expect(result.current.exportError).toBeNull()
+  })
+
+  it('uses the active locale headings in the generated PDF', async () => {
+    const { result } = renderHook(() => useAnalyticsExport(options()), {
+      wrapper: ({ children }) => (
+        <LocaleProvider initialLocale="es">{children}</LocaleProvider>
+      ),
+    })
+
+    await act(async () => {
+      await result.current.exportPdf()
+    })
+
+    const texts = pdfDoc.text.mock.calls.map(([text]) => text)
+    expect(texts).toContain('Informe de Analíticas de Disciplr')
+    expect(texts).toContain('Métricas Clave')
+    expect(texts).toContain('Datos de Rendimiento')
+    expect(texts).toContain('Página 1 de 1')
   })
 
   it('passes the analytics rows through toCsv(rows, "analytics")', () => {

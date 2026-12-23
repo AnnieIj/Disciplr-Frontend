@@ -73,6 +73,7 @@ export interface Milestone {
 export interface VaultTransaction {
   id: string;
   type: TxType;
+  status?: TxStatus;
   hash: string;
   timestamp: string;
   amount?: number;

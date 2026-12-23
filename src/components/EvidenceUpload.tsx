@@ -1,8 +1,9 @@
 import { type ChangeEvent, type CSSProperties, type DragEvent, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Field } from './Field'
 import { Text } from './Text'
+import { useT } from '../i18n'
 import { normalizeEvidenceUrl } from '../utils/url'
-import { FILE_SIGNATURE_MISMATCH_ERROR, validateFileSignature } from '../utils/fileSignature'
+import { FILE_SIGNATURE_MISMATCH_CODE, validateFileSignature } from '../utils/fileSignature'
 
 type EvidenceUploadStatus = 'empty' | 'invalid' | 'valid'
 
@@ -18,7 +19,6 @@ const ACCEPTED_FILE_TYPES = [
 ]
 
 const ACCEPTED_FILE_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.pdf', '.txt', '.mp4', '.webm']
-
 
 interface EvidenceUploadProps {
   id?: string
@@ -38,7 +38,7 @@ const DEFAULT_MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024
 
 export function EvidenceUpload({
   id,
-  label = 'Evidence URL',
+  label,
   value = '',
   required = false,
   onChange,
@@ -47,8 +47,10 @@ export function EvidenceUpload({
   acceptedFileTypes = ACCEPTED_FILE_TYPES,
   maxFileSizeBytes = DEFAULT_MAX_FILE_SIZE_BYTES,
 }: EvidenceUploadProps) {
+  const t = useT()
   const generatedId = useId()
   const fieldId = id || `evidence-upload-${generatedId}`
+  const resolvedLabel = label ?? t('createVault.evidence.defaultLabel')
   const [rawValue, setRawValue] = useState(value)
   const [touched, setTouched] = useState(false)
   const [isDragOver, setIsDragOver] = useState(false)
@@ -61,7 +63,7 @@ export function EvidenceUpload({
   const hasInput = rawValue.trim().length > 0
   const status: EvidenceUploadStatus = !hasInput ? 'empty' : normalizedUrl ? 'valid' : 'invalid'
   const error = touched && status === 'invalid'
-    ? 'Enter a safe evidence URL starting with http:// or https://.'
+    ? t('createVault.evidence.invalidUrl')
     : undefined
 
   useEffect(() => {
@@ -93,7 +95,9 @@ export function EvidenceUpload({
 
     if (!effectiveTypes.includes(file.type)) {
       setDragError(
-        `File type not accepted. Allowed types: ${ACCEPTED_FILE_EXTENSIONS.join(', ')}.`
+        t('createVault.evidence.error.invalidType', {
+          types: ACCEPTED_FILE_EXTENSIONS.join(', '),
+        })
       )
       setDroppedFile(null)
       return
@@ -102,7 +106,9 @@ export function EvidenceUpload({
     if (file.size > maxFileSizeBytes) {
       const limitMb = (maxFileSizeBytes / (1024 * 1024)).toFixed(0)
       const fileMb = (file.size / (1024 * 1024)).toFixed(1)
-      setDragError(`File is too large (${fileMb} MB). Maximum allowed size is ${limitMb} MB.`)
+      setDragError(
+        t('createVault.evidence.error.tooLarge', { fileMb, limitMb })
+      )
       setDroppedFile(null)
       return
     }
@@ -113,7 +119,8 @@ export function EvidenceUpload({
         return
       }
       if (!validation.valid) {
-        setDragError(validation.error ?? FILE_SIGNATURE_MISMATCH_ERROR)
+        const errorCode = validation.errorCode ?? FILE_SIGNATURE_MISMATCH_CODE
+        setDragError(t(`createVault.evidence.error.${errorCode}`))
         setDroppedFile(null)
         return
       }
@@ -121,7 +128,7 @@ export function EvidenceUpload({
       if (token !== validationTokenRef.current) {
         return
       }
-      setDragError(FILE_SIGNATURE_MISMATCH_ERROR)
+      setDragError(t(`createVault.evidence.error.${FILE_SIGNATURE_MISMATCH_CODE}`))
       setDroppedFile(null)
       return
     }
@@ -146,7 +153,6 @@ export function EvidenceUpload({
   const handleDragLeave = (event: DragEvent<HTMLDivElement>) => {
     event.preventDefault()
     event.stopPropagation()
-    // Only clear if leaving the drop zone entirely (not entering a child)
     if (!event.currentTarget.contains(event.relatedTarget as Node)) {
       setIsDragOver(false)
     }
@@ -163,7 +169,7 @@ export function EvidenceUpload({
     if (files.length > 1) {
       validationTokenRef.current += 1
       setDroppedFile(null)
-      setDragError('Only one file can be attached at a time.')
+      setDragError(t('createVault.evidence.error.multipleFiles'))
       return
     }
 
@@ -174,7 +180,6 @@ export function EvidenceUpload({
     const files = event.target.files
     if (!files || files.length === 0) return
     void processFile(files[0])
-    // Reset input so the same file can be selected again
     event.target.value = ''
   }
 
@@ -209,7 +214,7 @@ export function EvidenceUpload({
     >
       <Field
         id={fieldId}
-        label={label}
+        label={resolvedLabel}
         type="url"
         inputMode="url"
         value={rawValue}
@@ -218,7 +223,7 @@ export function EvidenceUpload({
         placeholder="https://github.com/org/repo/pull/42"
         required={required}
         error={error}
-        hint={status === 'empty' ? 'Attach a public http or https link to milestone evidence.' : undefined}
+        hint={status === 'empty' ? t('createVault.evidence.hint') : undefined}
       />
       {status === 'valid' && normalizedUrl && (
         <Text
@@ -228,16 +233,15 @@ export function EvidenceUpload({
             color: 'var(--success)',
           }}
         >
-          Evidence link accepted: {normalizedUrl}
+          {t('createVault.evidence.linkAccepted', { url: normalizedUrl })}
         </Text>
       )}
 
       {onFileSelect && (
         <>
-          {/* Drag-and-drop zone */}
           <div
             data-testid="evidence-drop-zone"
-            aria-label="Drop evidence file here or click to browse"
+            aria-label={t('createVault.evidence.dropZoneAria')}
             role="button"
             tabIndex={0}
             aria-dropeffect="copy"
@@ -256,25 +260,30 @@ export function EvidenceUpload({
           >
             {isDragOver ? (
               <Text role="caption" as="span" style={{ color: 'var(--accent)' }}>
-                Drop file to attach
+                {t('createVault.evidence.dropToAttach')}
               </Text>
             ) : droppedFile ? (
               <Text role="caption" as="span" style={{ color: 'var(--success)' }}>
-                File attached: {droppedFile.name}
+                {t('createVault.evidence.fileAttached', { name: droppedFile.name })}
               </Text>
             ) : (
               <Text role="caption" as="span" style={{ color: 'var(--muted)' }}>
-                Drag and drop a file here, or{' '}
-                <span style={{ color: 'var(--accent)', textDecoration: 'underline' }}>browse</span>
+                {t('createVault.evidence.dragAndDropPrefix')}{' '}
+                <span style={{ color: 'var(--accent)', textDecoration: 'underline' }}>
+                  {t('createVault.evidence.browse')}
+                </span>
                 <br />
-                Accepted types: {ACCEPTED_FILE_EXTENSIONS.join(', ')}
+                {t('createVault.evidence.acceptedTypes', {
+                  types: ACCEPTED_FILE_EXTENSIONS.join(', '),
+                })}
                 <br />
-                Max size: {(maxFileSizeBytes / (1024 * 1024)).toFixed(0)} MB
+                {t('createVault.evidence.maxSize', {
+                  size: (maxFileSizeBytes / (1024 * 1024)).toFixed(0),
+                })}
               </Text>
             )}
           </div>
 
-          {/* Hidden file input */}
           <input
             ref={fileInputRef}
             type="file"
@@ -311,7 +320,7 @@ export function EvidenceUpload({
                 textDecoration: 'underline',
               }}
             >
-              Remove file
+              {t('createVault.evidence.removeFile')}
             </button>
           )}
         </>
@@ -334,7 +343,7 @@ export function EvidenceUpload({
             padding: 'var(--spacing-2) var(--spacing-4)',
           }}
         >
-          Attach Evidence
+          {t('createVault.evidence.attachEvidence')}
         </button>
       )}
     </div>

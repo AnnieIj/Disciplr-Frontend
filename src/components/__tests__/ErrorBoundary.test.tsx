@@ -1,6 +1,7 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest'
 import ErrorBoundary from '../ErrorBoundary'
+import { LocaleProvider } from '../../i18n'
 import {
   resetErrorReportSink,
   resetErrorReporterForTests,
@@ -302,6 +303,192 @@ describe('ErrorBoundary', () => {
       const report = sink.mock.calls[0][0] as ErrorReport
       expect(report.source).toBe('boundary')
       expect(report.referenceId).toBe(rendered)
+    })
+
+    it('renders English fallback text when rendered without LocaleProvider', () => {
+      render(
+        <ErrorBoundary>
+          <BrokenChild />
+        </ErrorBoundary>,
+      )
+
+      expect(screen.getByText('500 error')).toBeInTheDocument()
+      expect(screen.getByText('Something went wrong')).toBeInTheDocument()
+      expect(screen.getByText('Reference ID')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Refresh' })).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Contact support' })).toBeInTheDocument()
+    })
+
+    it('renders Spanish fallback text when wrapped in LocaleProvider with initialLocale="es"', () => {
+      render(
+        <LocaleProvider initialLocale="es">
+          <ErrorBoundary>
+            <BrokenChild />
+          </ErrorBoundary>
+        </LocaleProvider>,
+      )
+
+      expect(screen.getByText('Error 500')).toBeInTheDocument()
+      expect(screen.getByText('Algo salió mal')).toBeInTheDocument()
+      expect(screen.getByText('ID de referencia')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Intentar de nuevo' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Actualizar' })).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Contactar a soporte' })).toBeInTheDocument()
+    })
+  })
+
+  describe('copy reference ID', () => {
+    const originalClipboard = navigator.clipboard
+
+    afterEach(() => {
+      vi.useRealTimers()
+      Object.defineProperty(navigator, 'clipboard', {
+        value: originalClipboard,
+        configurable: true,
+        writable: true,
+      })
+    })
+
+    it('renders the reference ID in a <code> element with an accessible Copy button and title', () => {
+      render(
+        <ErrorBoundary>
+          <BrokenChild />
+        </ErrorBoundary>,
+      )
+
+      const referenceIdNode = screen.getByText(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+      )
+      expect(referenceIdNode.tagName).toBe('CODE')
+
+      const copyButton = screen.getByRole('button', { name: /reference id/i })
+      expect(copyButton).toBeInTheDocument()
+      expect(copyButton).toHaveAttribute(
+        'title',
+        expect.stringContaining(referenceIdNode.textContent ?? ''),
+      )
+    })
+
+    it('copies the exact reference ID and shows "Copied" for 2 seconds in a polite live region', async () => {
+      vi.useFakeTimers()
+      const writeText = vi.fn().mockResolvedValue(undefined)
+      Object.defineProperty(navigator, 'clipboard', {
+        value: { writeText },
+        configurable: true,
+        writable: true,
+      })
+
+      render(
+        <ErrorBoundary>
+          <BrokenChild />
+        </ErrorBoundary>,
+      )
+
+      const referenceId = screen.getByText(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+      ).textContent!
+
+      const copyButton = screen.getByRole('button', { name: /reference id/i })
+      await act(async () => {
+        fireEvent.click(copyButton)
+      })
+
+      expect(writeText).toHaveBeenCalledTimes(1)
+      expect(writeText).toHaveBeenCalledWith(referenceId)
+
+      const liveRegion = screen.getByRole('status')
+      expect(liveRegion).toHaveAttribute('aria-live', 'polite')
+      expect(liveRegion).toHaveTextContent('Copied')
+
+      act(() => {
+        vi.advanceTimersByTime(1999)
+      })
+      expect(liveRegion).toHaveTextContent('Copied')
+
+      act(() => {
+        vi.advanceTimersByTime(1)
+      })
+      expect(liveRegion).toHaveTextContent('')
+    })
+
+    it('shows failure feedback when navigator.clipboard is unavailable', async () => {
+      Object.defineProperty(navigator, 'clipboard', {
+        value: undefined,
+        configurable: true,
+        writable: true,
+      })
+
+      render(
+        <ErrorBoundary>
+          <BrokenChild />
+        </ErrorBoundary>,
+      )
+
+      const copyButton = screen.getByRole('button', { name: /reference id/i })
+      await act(async () => {
+        fireEvent.click(copyButton)
+      })
+
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'Copy failed - select the ID manually',
+      )
+    })
+
+    it('shows failure feedback when navigator.clipboard.writeText rejects', async () => {
+      const writeText = vi.fn().mockRejectedValue(new Error('Permission denied'))
+      Object.defineProperty(navigator, 'clipboard', {
+        value: { writeText },
+        configurable: true,
+        writable: true,
+      })
+
+      render(
+        <ErrorBoundary>
+          <BrokenChild />
+        </ErrorBoundary>,
+      )
+
+      const copyButton = screen.getByRole('button', { name: /reference id/i })
+      await act(async () => {
+        fireEvent.click(copyButton)
+      })
+
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'Copy failed - select the ID manually',
+      )
+    })
+
+    it('clears the reset timer on unmount without warnings', async () => {
+      vi.useFakeTimers()
+      const writeText = vi.fn().mockResolvedValue(undefined)
+      Object.defineProperty(navigator, 'clipboard', {
+        value: { writeText },
+        configurable: true,
+        writable: true,
+      })
+
+      const { unmount } = render(
+        <ErrorBoundary>
+          <BrokenChild />
+        </ErrorBoundary>,
+      )
+
+      const copyButton = screen.getByRole('button', { name: /reference id/i })
+      await act(async () => {
+        fireEvent.click(copyButton)
+      })
+
+      expect(screen.getByRole('status')).toHaveTextContent('Copied')
+      consoleSpy.mockClear()
+
+      unmount()
+
+      act(() => {
+        vi.advanceTimersByTime(2500)
+      })
+
+      expect(consoleSpy).not.toHaveBeenCalled()
     })
   })
 })

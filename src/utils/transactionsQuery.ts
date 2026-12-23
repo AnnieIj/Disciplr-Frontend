@@ -48,6 +48,22 @@ function parseWhitelistedValue<T extends string>(
     : fallback;
 }
 
+export function parseTxType(value: string | null): TransactionTypeFilter {
+  return parseWhitelistedValue(
+    value,
+    ["all", ...TRANSACTION_TYPES],
+    DEFAULT_TRANSACTIONS_QUERY.type,
+  );
+}
+
+export function parseTxStatus(value: string | null): TransactionStatusFilter {
+  return parseWhitelistedValue(
+    value,
+    ["all", ...TRANSACTION_STATUSES],
+    DEFAULT_TRANSACTIONS_QUERY.status,
+  );
+}
+
 export function parseTransactionsPage(value: string | null): number {
   if (!value) return DEFAULT_TRANSACTIONS_QUERY.page;
   const page = Number(value);
@@ -60,16 +76,8 @@ export function parseTransactionsQuery(
   searchParams: URLSearchParams,
 ): TransactionsQueryState {
   return {
-    type: parseWhitelistedValue(
-      searchParams.get("type"),
-      ["all", ...TRANSACTION_TYPES],
-      DEFAULT_TRANSACTIONS_QUERY.type,
-    ),
-    status: parseWhitelistedValue(
-      searchParams.get("status"),
-      ["all", ...TRANSACTION_STATUSES],
-      DEFAULT_TRANSACTIONS_QUERY.status,
-    ),
+    type: parseTxType(searchParams.get("type")),
+    status: parseTxStatus(searchParams.get("status")),
     sort: parseWhitelistedValue(
       searchParams.get("sort"),
       TRANSACTION_SORT_KEYS,

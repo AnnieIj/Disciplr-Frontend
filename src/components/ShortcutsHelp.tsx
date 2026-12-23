@@ -20,13 +20,6 @@ interface ShortcutsHelpProps {
 export function ShortcutsHelp({ shortcuts, isOpen: controlledIsOpen, onClose }: ShortcutsHelpProps) {
   const [internalIsOpen, setInternalIsOpen] = useState(false);
   const isOpen = controlledIsOpen !== undefined ? controlledIsOpen : internalIsOpen;
-  const setIsOpen = onClose
-    ? (next: boolean | ((prev: boolean) => boolean)) => {
-        if (typeof next === 'function' ? !next(isOpen) : !next) {
-          onClose();
-        }
-      }
-    : setInternalIsOpen;
 
   const titleId = useId();
   const descId = useId();

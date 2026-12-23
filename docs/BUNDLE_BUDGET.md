@@ -15,8 +15,20 @@ headroom after a build.
 | `Analytics` | Lazy | `Analytics` |
 | `AnalyticsCharts` | Lazy | `AnalyticsCharts` |
 | `Notification` | Lazy | `Notification` |
+| `es` | Lazy | `es` |
 
 ## Lazy-loading strategy
+
+### i18n message catalogs
+
+Only the English (`en`) fallback catalog is bundled statically in the `index`
+chunk. Non-English catalogs (such as `src/i18n/es.ts`) are loaded on demand via
+dynamic `import()` in `src/i18n/translate.ts` (`loadCatalog`), emitting a
+separate lazy chunk per locale (e.g. `es-<hash>.js`). `LanguageSelector`
+preloads non-English catalogs on hover/focus, and `LocaleProvider` renders
+English until the selected catalog resolves.
+
+### Analytics charts
 
 `src/pages/Analytics.tsx` is itself a lazy route (via `React.lazy` in `App.tsx`).
 Within it, all recharts JSX lives in `src/pages/AnalyticsCharts.tsx`, which is

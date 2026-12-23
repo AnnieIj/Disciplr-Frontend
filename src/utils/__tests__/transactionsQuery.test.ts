@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_TRANSACTIONS_QUERY,
   parseTransactionsQuery,
+  parseTxStatus,
+  parseTxType,
 } from "../transactionsQuery";
 
 describe("parseTransactionsQuery", () => {
@@ -28,5 +30,24 @@ describe("parseTransactionsQuery", () => {
       dir: "asc",
       page: 3,
     });
+  });
+});
+
+describe("parseTxType and parseTxStatus", () => {
+  it("returns valid types and falls back to all for invalid or missing values", () => {
+    expect(parseTxType("release")).toBe("release");
+    expect(parseTxType("redirect")).toBe("redirect");
+    expect(parseTxType("all")).toBe("all");
+    expect(parseTxType("bogus")).toBe("all");
+    expect(parseTxType(null)).toBe("all");
+  });
+
+  it("returns valid statuses and falls back to all for invalid or missing values", () => {
+    expect(parseTxStatus("confirmed")).toBe("confirmed");
+    expect(parseTxStatus("pending")).toBe("pending");
+    expect(parseTxStatus("failed")).toBe("failed");
+    expect(parseTxStatus("all")).toBe("all");
+    expect(parseTxStatus("bogus")).toBe("all");
+    expect(parseTxStatus(null)).toBe("all");
   });
 });

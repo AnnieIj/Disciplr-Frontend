@@ -145,6 +145,10 @@
   font-weight: 400;
 }
 
+.vault-header__statement-btn {
+  margin-top: 0.75rem;
+}
+
 .vault-connect-cta {
   display: flex;
   flex-direction: column;
@@ -419,4 +423,50 @@
   font-weight: 600;
   text-decoration: none;
   white-space: nowrap;
+}
+
+@media print {
+  .site-header,
+  .site-footer,
+  footer,
+  .vault-detail-breadcrumb,
+  .vault-detail-back-link,
+  .vault-header__actions,
+  .vault-header__notice,
+  .vault-connect-cta,
+  .vault-alert,
+  .vault-tx-row__copy-btn,
+  .vault-tx-row__explorer-link,
+  .vault-network-banner,
+  .vault-timeline__calendar-controls {
+    display: none !important;
+  }
+
+  .vault-detail-container {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .vault-card {
+    break-inside: avoid;
+    box-shadow: none;
+    background: #fff;
+    border-color: #d1d5db;
+    color: #000;
+  }
+
+  .vault-card--spaced {
+    margin-bottom: 0.75rem;
+  }
+
+  .vault-detail-container a {
+    color: #000;
+    text-decoration: none;
+  }
+
+  .vault-tx-row {
+    background: #fff;
+    border-color: #d1d5db;
+  }
 }

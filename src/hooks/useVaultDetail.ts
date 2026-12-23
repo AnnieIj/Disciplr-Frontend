@@ -4,7 +4,9 @@
  * Loads and validates a single vault through the Promise-based service seam.
  * Every value that crosses the trust boundary (the route id and the server
  * response) is validated here before the page renders vault state or offers
- * sensitive actions.
+ * sensitive actions. Backed by `useCachedQuery` on the `vault:<id>` cache key,
+ * so invalidations (`invalidateVaultCaches`) and focus revalidation refresh
+ * mounted views automatically.
  *
  * Statuses:
  * - loading: fetch in flight
@@ -16,13 +18,14 @@
  * - ready: a fully validated vault
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback } from "react";
 import { getVault } from "../services/vaultService";
 import {
   isValidVaultRouteId,
   validateVaultResponse,
 } from "../utils/vaultState";
 import type { Vault } from "../types/vault";
+import { useCachedQuery } from "./useCachedQuery";
 
 export type VaultDetailView =
   | { status: "loading" }
@@ -37,43 +40,54 @@ export interface UseVaultDetailResult {
   retry: () => void;
 }
 
+type FetchedVault =
+  | { kind: "found"; vault: Vault }
+  | { kind: "not-found" }
+  | { kind: "malformed"; issues: string[] };
+
 export function useVaultDetail(id: string | undefined): UseVaultDetailResult {
-  const [retryCount, setRetryCount] = useState(0);
-  const [view, setView] = useState<VaultDetailView>({ status: "loading" });
+  const valid = isValidVaultRouteId(id);
 
-  useEffect(() => {
-    let cancelled = false;
-    setView({ status: "loading" });
-
-    if (!isValidVaultRouteId(id)) {
-      setView({ status: "invalid-id", id: id ?? "" });
-      return;
+  const fetcher = useCallback(async (): Promise<FetchedVault> => {
+    // Only called when enabled (valid id); guard keeps the narrowing honest.
+    if (!id) return { kind: "not-found" };
+    const raw = await getVault(id);
+    if (raw === undefined) {
+      return { kind: "not-found" };
     }
+    const result = validateVaultResponse(raw);
+    if (!result.ok) {
+      return { kind: "malformed", issues: result.issues };
+    }
+    return { kind: "found", vault: result.vault };
+  }, [id]);
 
-    getVault(id)
-      .then((raw) => {
-        if (cancelled) return;
-        if (raw === undefined) {
-          setView({ status: "not-found", id });
-          return;
-        }
-        const result = validateVaultResponse(raw);
-        if (!result.ok) {
-          setView({ status: "malformed", id, issues: result.issues });
-          return;
-        }
-        setView({ status: "ready", id, vault: result.vault });
-      })
-      .catch(() => {
-        if (!cancelled) setView({ status: "error", id });
-      });
+  const { data, error, status, refetch } = useCachedQuery<FetchedVault>(
+    valid ? `vault:${id}` : null,
+    fetcher,
+    { enabled: valid },
+  );
 
-    return () => {
-      cancelled = true;
-    };
-  }, [id, retryCount]);
+  const retry = useCallback(() => {
+    void refetch();
+  }, [refetch]);
 
-  const retry = useCallback(() => setRetryCount((count) => count + 1), []);
+  if (!valid) {
+    return { view: { status: "invalid-id", id: id ?? "" }, retry };
+  }
 
-  return { view, retry };
+  const vaultId = id as string;
+  if (data?.kind === "found") {
+    return { view: { status: "ready", id: vaultId, vault: data.vault }, retry };
+  }
+  if (data?.kind === "not-found") {
+    return { view: { status: "not-found", id: vaultId }, retry };
+  }
+  if (data?.kind === "malformed") {
+    return { view: { status: "malformed", id: vaultId, issues: data.issues }, retry };
+  }
+  if (error && status === "error") {
+    return { view: { status: "error", id: vaultId }, retry };
+  }
+  return { view: { status: "loading" }, retry };
 }

@@ -49,6 +49,49 @@ export function getLocale(): string {
   return 'en';
 }
 
+/**
+ * Format a number using the active locale.
+ */
+export function formatNumber(
+  value: number,
+  options?: Intl.NumberFormatOptions
+): string {
+  if (!Number.isFinite(value)) {
+    return String(value);
+  }
+  return new Intl.NumberFormat(getLocale(), options).format(value);
+}
+
+/**
+ * Format a numeric amount as a percentage in the active locale.
+ * `value` is the percentage itself (e.g. 7.5 -> "7.5%").
+ */
+export function formatPercent(value: number, decimals: number = 0): string {
+  if (!Number.isFinite(value)) {
+    return `${String(value)}%`;
+  }
+  return new Intl.NumberFormat(getLocale(), {
+    style: 'percent',
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  }).format(value / 100);
+}
+
+/**
+ * Format a number as USDC currency with locale-aware grouping and symbols.
+ */
+export function formatCurrency(value: number, decimals: number = 0): string {
+  if (!Number.isFinite(value)) {
+    return String(value);
+  }
+  return new Intl.NumberFormat(getLocale(), {
+    style: 'currency',
+    currency: 'USD',
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  }).format(value);
+}
+
 export interface FormatUsdcOptions {
   /**
    * If true, always retains all significant fractional digits up to 7 decimals.

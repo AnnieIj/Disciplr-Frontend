@@ -2,7 +2,6 @@ import { useParams } from "react-router-dom";
 import { useWallet } from "../context/WalletContext";
 import { useVaultDetail } from "../hooks/useVaultDetail";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
-import { useOnRecovered } from "../hooks/useOnRecovered";
 import {
   ErrorView,
   InvalidIdView,
@@ -19,7 +18,8 @@ export default function VaultDetail() {
   // Page title is "<vault name> · Disciplr" (see useDocumentTitle).
   useDocumentTitle(view.status === "ready" ? view.vault.name : "");
 
-  useOnRecovered(retry);
+  // Connectivity-recovery revalidation is handled inside useVaultDetail's
+  // useCachedQuery subscription/throttle (#1807).
 
   switch (view.status) {
     case "loading":

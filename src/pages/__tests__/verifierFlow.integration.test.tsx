@@ -5,7 +5,7 @@ import PendingValidations from '../PendingValidations';
 import ValidationDetail from '../ValidationDetail';
 import ValidationHistory from '../ValidationHistory';
 import VerifierDashboard from '../VerifierDashboard';
-import { useVerifierStore } from '../../Zustand/Store';
+import { __setDecisionUndoMsForTests, useVerifierStore } from '../../Zustand/Store';
 import { clearCache } from '../../services/queryCache';
 
 // The pending queue is sorted by deadline (ascending) by default, so the
@@ -107,6 +107,14 @@ const postCalls = (fetchMock: ReturnType<typeof vi.fn>) =>
 describe('Verifier Flow Integration Tests', () => {
   beforeEach(() => {
     resetStore();
+    useVerifierStore.setState({ pendingDecisions: {} });
+    // Immediate submission here; the undo window is covered in
+    // Store.undo.test.tsx.
+    __setDecisionUndoMsForTests(0);
+  });
+
+  afterEach(() => {
+    __setDecisionUndoMsForTests(null);
   });
 
   describe('Approve flow', () => {
@@ -351,7 +359,10 @@ describe('Verifier Flow — API-backed queue', () => {
 
   beforeEach(() => {
     resetStore();
-    useVerifierStore.setState({ validationHistory: [] });
+    useVerifierStore.setState({ validationHistory: [], pendingDecisions: {} });
+    // Immediate submission here; the undo window is covered in
+    // Store.undo.test.tsx.
+    __setDecisionUndoMsForTests(0);
     vi.stubEnv('VITE_API', 'https://api.test/api');
     clearCache();
     fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -365,6 +376,7 @@ describe('Verifier Flow — API-backed queue', () => {
   });
 
   afterEach(() => {
+    __setDecisionUndoMsForTests(null);
     clearCache();
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();

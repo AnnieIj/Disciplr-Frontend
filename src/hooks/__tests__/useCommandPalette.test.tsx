@@ -95,4 +95,30 @@ describe("useCommandPalette", () => {
     );
     expect(result.current.results[0].item.id).toBe("action-dashboard");
   });
+
+  it("includes help articles for 2+ char queries and records recent by slug", async () => {
+    const loadVaults = vi.fn().mockResolvedValue([]);
+    const { result } = renderHook(() => useCommandPalette({ loadVaults }), {
+      wrapper: createWrapper(),
+    });
+
+    act(() => result.current.open());
+    act(() => result.current.setQuery("t"));
+    expect(result.current.results.some(({ item }) => item.kind === "help")).toBe(false);
+
+    act(() => result.current.setQuery("trustline"));
+    await waitFor(() =>
+      expect(
+        result.current.results.some(({ item }) => item.id === "help-usdc-trustlines"),
+      ).toBe(true),
+    );
+
+    const helpEntry = result.current.results.find(
+      ({ item }) => item.id === "help-usdc-trustlines",
+    )!;
+    act(() => result.current.runItem(helpEntry.item));
+    expect(JSON.parse(localStorage.getItem(RECENTS_STORAGE_KEY) ?? "[]")).toEqual([
+      "help-usdc-trustlines",
+    ]);
+  });
 });

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from "react";
 import { usePrefersReducedMotion } from "../utils/usePrefersReducedMotion";
+import "./Tooltip.css";
 
 export type TooltipPosition = "top" | "bottom";
 
@@ -18,6 +19,10 @@ const ANIMATION_DURATION_MS = 150;
  * Stacking context is governed by the design system's z-index scale via
  * `var(--z-index-tooltip)`, ensuring tooltips float above surrounding page
  * content and headers while remaining below drawers and modals.
+ *
+ * Colour and shadow come from semantic tokens (`--surface-inverse`,
+ * `--text-inverse`, `--shadow-tooltip`) defined in src/styles/semantic.css,
+ * so the bubble follows theme changes automatically.
  *
  * Accessibility features:
  * - Dynamically links trigger element to tooltip via `aria-describedby`.
@@ -120,20 +125,10 @@ export function Tooltip({
       <span
         id={tooltipId}
         role="tooltip"
+        className="tooltip-bubble"
         style={{
-          position: "absolute",
           ...positionStyle,
           zIndex: "var(--z-index-tooltip)",
-          pointerEvents: "none",
-          whiteSpace: "nowrap",
-          padding: "4px 10px",
-          borderRadius: "var(--radius-sm, 4px)",
-          fontSize: "0.75rem",
-          fontWeight: 500,
-          lineHeight: 1.4,
-          background: "var(--surface-inverse, #1a2233)",
-          color: "var(--text-inverse, #f0f4f8)",
-          boxShadow: "0 2px 8px rgba(0,0,0,0.25)",
           opacity: visible ? 1 : 0,
           transform: visible
             ? `translateX(-50%)`

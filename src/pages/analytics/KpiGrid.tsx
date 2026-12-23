@@ -2,6 +2,7 @@ import { ArrowDownRight, ArrowUpRight, Award, CheckCircle, Target } from 'lucide
 import type { KpiMetrics } from '../../utils/analyticsKpis'
 import { formatCurrency, formatPercentage } from '../../utils/analyticsKpis'
 import type { AnalyticsSeriesColors } from '../analyticsTheme'
+import { useT } from '../../i18n'
 import { Card, SectionTitle } from './AnalyticsPrimitives'
 
 export function KpiGrid({
@@ -11,6 +12,7 @@ export function KpiGrid({
   kpis: KpiMetrics
   seriesColors: AnalyticsSeriesColors
 }) {
+  const t = useT()
   const deltaCaption = (
     delta: number,
     formatted: string,
@@ -18,39 +20,41 @@ export function KpiGrid({
   ): string => {
     if (Number.isNaN(delta)) return formatted
     if (delta === 0) return neutral
-    return `${delta > 0 ? '+' : ''}${formatted} vs prev`
+    return t('analytics.kpi.vsPrev', {
+      value: `${delta > 0 ? '+' : ''}${formatted}`,
+    })
   }
 
   const stats = [
     {
-      label: 'Total Capital Locked',
+      label: t('analytics.kpi.totalCapital'),
       value: formatCurrency(kpis.totalCapital),
       sub: deltaCaption(
         kpis.capitalDelta,
         formatCurrency(kpis.capitalDelta),
-        'USDC',
+        t('analytics.kpi.usdc'),
       ),
       icon: <Target size={17} color={seriesColors.success} />,
       up: kpis.capitalTrend,
     },
     {
-      label: 'Success Rate',
+      label: t('analytics.kpi.successRate'),
       value: formatPercentage(kpis.averageSuccessRate),
       sub: deltaCaption(
         kpis.successDelta,
         formatPercentage(kpis.successDelta, 1),
-        'Average',
+        t('analytics.kpi.average'),
       ),
       icon: <CheckCircle size={17} color={seriesColors.success} />,
       up: kpis.successTrend,
     },
     {
-      label: 'Total Milestones',
+      label: t('analytics.kpi.totalMilestones'),
       value: `${kpis.totalMilestones}`,
       sub: deltaCaption(
         kpis.milestoneDelta,
         `${kpis.milestoneDelta}`,
-        'All time',
+        t('analytics.kpi.allTime'),
       ),
       icon: <Award size={17} color={seriesColors.success} />,
       up: kpis.milestoneTrend,
@@ -59,7 +63,7 @@ export function KpiGrid({
 
   return (
     <div className="analytics-section">
-      <SectionTitle>Key Metrics</SectionTitle>
+      <SectionTitle>{t('analytics.kpi.title')}</SectionTitle>
       <div className="metrics-grid">
         {stats.map((stat, i) => (
           <Card key={i}>

@@ -1,5 +1,6 @@
 import { Text } from "../Text";
 import { contractExplorerUrl, networkLabel } from "../../utils/explorer";
+import { useT } from "../../i18n";
 import "./vaultDetail.css";
 
 export interface NetworkFooterBannerProps {
@@ -11,6 +12,7 @@ export function NetworkFooterBanner({
   network,
   contractAddress,
 }: NetworkFooterBannerProps) {
+  const t = useT();
   const label = networkLabel(network);
   const explorerUrl = contractAddress
     ? contractExplorerUrl(contractAddress, network ?? "TESTNET")
@@ -22,9 +24,9 @@ export function NetworkFooterBanner({
     : "vault-network-banner vault-network-banner--mainnet";
 
   return (
-    <footer aria-label="Network information" className={bannerClass}>
+    <footer aria-label={t("banner.networkFooter.ariaLabel")} className={bannerClass}>
       <span
-        aria-label={`Network: ${label}`}
+        aria-label={t("banner.networkFooter.networkAria", { network: label })}
         className="vault-network-banner__badge"
       >
         <span aria-hidden="true" className="vault-network-banner__dot" />
@@ -36,7 +38,9 @@ export function NetworkFooterBanner({
           role="mono"
           as="span"
           className="vault-network-banner__address"
-          aria-label={`Contract address: ${contractAddress}`}
+          aria-label={t("banner.networkFooter.contractAria", {
+            address: contractAddress,
+          })}
         >
           {contractAddress}
         </Text>
@@ -47,10 +51,13 @@ export function NetworkFooterBanner({
           href={explorerUrl}
           target="_blank"
           rel="noopener noreferrer"
-          aria-label={`View contract ${contractAddress} on Stellar ${label} explorer`}
+          aria-label={t("banner.networkFooter.explorerAria", {
+            address: contractAddress,
+            network: label,
+          })}
           className="vault-network-banner__link"
         >
-          View on Explorer ↗
+          {t("banner.networkFooter.viewOnExplorer")}
         </a>
       )}
     </footer>

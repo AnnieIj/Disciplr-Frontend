@@ -54,6 +54,22 @@ export default [
     },
   },
   {
+    // Disallow direct import.meta.env.VITE_* reads outside src/config/
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/config/**', 'src/**/*.test.{ts,tsx}', 'src/**/__tests__/**'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            "MemberExpression[object.type='MemberExpression'][object.object.type='MetaProperty'][object.property.name='env'][property.name=/^VITE_/]",
+          message:
+            'Do not read import.meta.env.VITE_* directly outside src/config/. Use env from src/config/env.ts instead.',
+        },
+      ],
+    },
+  },
+  {
     // Override no-console for the shared logger implementation and tests
     files: [
       'src/utils/logger.ts',

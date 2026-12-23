@@ -106,7 +106,7 @@ export function BatchActionBar({
             onClick={() => openBatch('approve')}
             disabled={actionsDisabled}
             className="px-4 py-2 text-sm font-bold rounded transition disabled:opacity-40 disabled:cursor-not-allowed"
-            style={{ background: 'var(--success)', color: 'white' }}
+            style={{ background: 'var(--success)', color: 'var(--success-fg)' }}
           >
             {isSubmitting ? 'Processing…' : 'Approve Selected'}
           </button>
