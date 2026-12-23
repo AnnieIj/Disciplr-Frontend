@@ -545,4 +545,45 @@ export const es: PartialMessageCatalog = {
   'analytics.pdf.flowFee': 'Comisión de Plataforma (1%)',
   'analytics.pdf.footer': 'Generado por Disciplr — Responsabilidad en Stellar',
   'analytics.pdf.page': 'Página 1 de 1',
+
+  // Status banners
+  'banner.connectivity.offline':
+    'Estás sin conexión. Revisa tu conexión a internet.',
+  'banner.connectivity.apiDown':
+    'El servicio de Disciplr no está disponible, reintentando…',
+  'banner.connectivity.since': ' · desde {time}',
+  'banner.connectivity.retry': 'Reintentar ahora',
+  'banner.connectivity.retrying': 'Reintentando…',
+
+  'banner.networkMismatch.title': 'Red de billetera incorrecta.',
+  'banner.networkMismatch.body':
+    'Freighter está en {actual}, pero Disciplr espera {expected}. Cambia Freighter antes de crear o validar bóvedas.',
+  'banner.networkMismatch.switchAria': 'Cambiar la red de Freighter',
+  'banner.networkMismatch.switchCta': 'Cambiar red',
+  'banner.networkMismatch.dismissAria':
+    'Descartar advertencia de red incorrecta',
+
+  'banner.trustline.prefix':
+    'Tu billetera no tiene una trustline de USDC. Para recibir USDC, agrega una trustline a',
+  'banner.trustline.suffix':
+    'usando Stellar Laboratory o tu aplicación de billetera.',
+  'banner.trustline.dismissAria': 'Descartar aviso de trustline',
+
+  'banner.networkFooter.ariaLabel': 'Información de la red',
+  'banner.networkFooter.networkAria': 'Red: {network}',
+  'banner.networkFooter.contractAria': 'Dirección del contrato: {address}',
+  'banner.networkFooter.explorerAria':
+    'Ver contrato {address} en el explorador de Stellar {network}',
+  'banner.networkFooter.viewOnExplorer': 'Ver en el Explorador ↗',
+
+  // Error boundary fallback
+  'error.badge': 'Error 500',
+  'error.title': 'Algo salió mal',
+  'error.body':
+    'No pudimos completar esa solicitud. Inténtalo de nuevo o contacta a soporte con el ID de referencia a continuación.',
+  'error.referenceIdLabel': 'ID de referencia',
+  'error.referenceUnavailable': 'No disponible',
+  'error.tryAgain': 'Intentar de nuevo',
+  'error.refresh': 'Actualizar',
+  'error.contactSupport': 'Contactar a soporte',
 };

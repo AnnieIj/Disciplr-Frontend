@@ -3,8 +3,10 @@ import { useConnectivityStore } from '../services/connectivity';
 import { isApiEnabled } from '../services/api';
 import { useCurrentTime } from '../hooks/useCurrentTime';
 import { formatRelativeTime } from '../utils/relativeTime';
+import { useT } from '../i18n';
 
 export function ConnectivityBanner() {
+  const t = useT();
   const status = useConnectivityStore((state) => state.status);
   const retryNow = useConnectivityStore((state) => state.retryNow);
   const degradedSince = useConnectivityStore((state) => state.degradedSince);
@@ -20,12 +22,14 @@ export function ConnectivityBanner() {
 
   const isOffline = status === 'offline';
   const message = isOffline
-    ? "You're offline. Check your internet connection."
-    : 'Disciplr service is unavailable, retrying…';
+    ? t('banner.connectivity.offline')
+    : t('banner.connectivity.apiDown');
 
   const sinceText =
     !isOffline && degradedSince != null
-      ? ` · since ${formatRelativeTime(degradedSince, now)}`
+      ? t('banner.connectivity.since', {
+          time: formatRelativeTime(degradedSince, now),
+        })
       : '';
 
   const handleRetry = async () => {
@@ -78,7 +82,9 @@ export function ConnectivityBanner() {
           transition: 'background 0.2s',
         }}
       >
-        {retrying ? 'Retrying…' : 'Retry now'}
+        {retrying
+          ? t('banner.connectivity.retrying')
+          : t('banner.connectivity.retry')}
       </button>
     </div>
   );

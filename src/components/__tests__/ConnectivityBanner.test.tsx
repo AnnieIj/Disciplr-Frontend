@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConnectivityBanner } from '../ConnectivityBanner';
 import { useConnectivityStore } from '../../services/connectivity';
+import { LocaleProvider } from '../../i18n';
 
 vi.mock('../../services/api', () => ({
   isApiEnabled: () => true,
@@ -74,5 +75,23 @@ describe('ConnectivityBanner', () => {
     fireEvent.click(retryBtn);
 
     expect(retrySpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders offline message in Spanish when LocaleProvider is set to es', () => {
+    useConnectivityStore.getState().setStatus('offline');
+    render(
+      <LocaleProvider initialLocale="es">
+        <ConnectivityBanner />
+      </LocaleProvider>,
+    );
+
+    const banner = screen.getByRole('status');
+    expect(banner).toBeInTheDocument();
+    expect(
+      screen.getByText(/Estás sin conexión\. Revisa tu conexión a internet\./i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /Reintentar ahora/i }),
+    ).toBeInTheDocument();
   });
 });

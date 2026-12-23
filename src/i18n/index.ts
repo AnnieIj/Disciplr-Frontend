@@ -2,6 +2,7 @@ export {
   LocaleProvider,
   useLocale,
   useT,
+  useOptionalT,
   isSupportedLocale,
   LOCALE_STORAGE_KEY,
   resetCatalogLoadWarnings,

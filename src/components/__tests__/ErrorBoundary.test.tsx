@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest'
 import ErrorBoundary from '../ErrorBoundary'
+import { LocaleProvider } from '../../i18n'
 import {
   resetErrorReportSink,
   resetErrorReporterForTests,
@@ -302,6 +303,38 @@ describe('ErrorBoundary', () => {
       const report = sink.mock.calls[0][0] as ErrorReport
       expect(report.source).toBe('boundary')
       expect(report.referenceId).toBe(rendered)
+    })
+
+    it('renders English fallback text when rendered without LocaleProvider', () => {
+      render(
+        <ErrorBoundary>
+          <BrokenChild />
+        </ErrorBoundary>,
+      )
+
+      expect(screen.getByText('500 error')).toBeInTheDocument()
+      expect(screen.getByText('Something went wrong')).toBeInTheDocument()
+      expect(screen.getByText('Reference ID')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Refresh' })).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Contact support' })).toBeInTheDocument()
+    })
+
+    it('renders Spanish fallback text when wrapped in LocaleProvider with initialLocale="es"', () => {
+      render(
+        <LocaleProvider initialLocale="es">
+          <ErrorBoundary>
+            <BrokenChild />
+          </ErrorBoundary>
+        </LocaleProvider>,
+      )
+
+      expect(screen.getByText('Error 500')).toBeInTheDocument()
+      expect(screen.getByText('Algo salió mal')).toBeInTheDocument()
+      expect(screen.getByText('ID de referencia')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Intentar de nuevo' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Actualizar' })).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Contactar a soporte' })).toBeInTheDocument()
     })
   })
 

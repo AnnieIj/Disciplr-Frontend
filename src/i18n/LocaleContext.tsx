@@ -329,3 +329,12 @@ export function useLocale(): LocaleContextValue {
 export function useT(): TranslateFn {
   return useContext(LocaleContext).t;
 }
+
+/**
+ * Safe translation hook for fallback UI (such as ErrorBoundary) that may
+ * render when LocaleProvider is missing or has crashed. Defaults to English.
+ */
+export function useOptionalT(): TranslateFn {
+  const ctx = useContext(LocaleContext);
+  return ctx?.t ?? defaultTranslate;
+}
