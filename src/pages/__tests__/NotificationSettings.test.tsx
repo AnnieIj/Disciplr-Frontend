@@ -4,6 +4,7 @@ import NotificationSettings from "../NotificationSettings";
 import { PREFERENCE_DEFAULTS, useNotificationPreferences } from "../../Zustand/notificationPreferences";
 import { DEMO_ADDRESS } from "../../context/WalletContext";
 import type { Vault } from "../../types/vault";
+import { LocaleProvider } from "../../i18n";
 
 const { listVaultsMock } = vi.hoisted(() => ({ listVaultsMock: vi.fn() }));
 
@@ -128,6 +129,27 @@ describe("NotificationSettings", () => {
     unmount();
     renderSettings();
     await waitFor(() => expect(screen.getByRole("switch", { name: "Creator vault notifications" })).toHaveAttribute("aria-checked", "true"));
+  });
+
+  it("renders the settings form in Spanish", async () => {
+    render(
+      <LocaleProvider initialLocale="es">
+        <NotificationSettings />
+      </LocaleProvider>,
+    );
+
+    expect(screen.getByRole("heading", { name: "Configuración de notificaciones" })).toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: "Notificación por correo" })).toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: "Notificación push" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Frecuencia de notificaciones")).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Por evento" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Inicio de horas de silencio")).toBeInTheDocument();
+    expect(screen.getByLabelText("Fin de horas de silencio")).toBeInTheDocument();
+    expect(await screen.findByRole("switch", { name: "Notificaciones de Creator vault" })).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Inicio de horas de silencio"), { target: { value: "22:00" } });
+    fireEvent.change(screen.getByLabelText("Fin de horas de silencio"), { target: { value: "22:00" } });
+    expect(screen.getByRole("alert")).toHaveTextContent("Las horas de inicio y fin deben ser diferentes");
   });
 
   it("shows loading and error states without pruning preferences on fetch failure", async () => {

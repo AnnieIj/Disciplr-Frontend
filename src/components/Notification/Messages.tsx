@@ -1,6 +1,18 @@
 import { useRef, useState } from "react";
-import { getNotificationTypeMapping } from "./notificationType";
+import { getNotificationTypeMapping, type NotificationTypeKey } from "./notificationType";
+import { useT } from "../../i18n";
+import type { MessageKey } from "../../i18n";
 import { formatRelativeTime } from "../../utils/relativeTime";
+
+const NOTIFICATION_TYPE_LABEL_KEYS: Record<NotificationTypeKey, MessageKey> = {
+  vault_created_successfully: "notifications.message.type.vaultCreated",
+  milestone_validated: "notifications.message.type.milestoneValidated",
+  vault_deadline_approaching: "notifications.message.type.vaultDeadlineApproaching",
+  funds_released: "notifications.message.type.fundsReleased",
+  funds_redirected: "notifications.message.type.fundsRedirected",
+  verification_requested: "notifications.message.type.verificationRequested",
+  system_announcement: "notifications.message.type.systemAnnouncement",
+};
 
 const MAX_PREVIEW_LENGTH = 30;
 
@@ -27,12 +39,16 @@ export default function Message({
   setRead,
   onDismiss,
 }: MessageProps) {
+  const t = useT();
   const [isOpen, setIsOpen] = useState(false);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const mapping = getNotificationTypeMapping(type);
   const Icon = mapping?.icon;
   const color = mapping?.color ?? "#667589";
-  const label = mapping?.label ?? "Notification";
+  const typeLabelKey = NOTIFICATION_TYPE_LABEL_KEYS[type as NotificationTypeKey];
+  const label = typeLabelKey
+    ? t(typeLabelKey)
+    : t("notifications.message.typeFallback");
   const safeTimestamp =
     typeof timestamp === "string" && timestamp.trim().length > 0
       ? timestamp
@@ -41,7 +57,7 @@ export default function Message({
   const safeTitle =
     typeof title === "string" && title.trim().length > 0
       ? title
-      : "Untitled notification";
+      : t("notifications.message.untitled");
   const safeMessage = typeof message === "string" ? message : "";
   const previewMessage =
     safeMessage.length > MAX_PREVIEW_LENGTH
@@ -101,7 +117,7 @@ export default function Message({
                   onClick={() => onDismiss(id)}
                   className="bg-[var(--accent)] text-[var(--accent-fg)] px-2 py-1 rounded-md"
                 >
-                  Delete
+                  {t("notifications.message.delete")}
                 </button>
               )}
             </div>
@@ -112,7 +128,9 @@ export default function Message({
                   !safeRead ? "bg-[var(--accent)] text-[var(--accent-fg)]" : ""
                 } rounded-md mb-1 px-2`}
               >
-                <p className="font-bold">{safeRead ? "" : "New"}</p>
+                <p className="font-bold">
+                  {safeRead ? "" : t("notifications.message.new")}
+                </p>
               </div>
 
               <p
@@ -141,8 +159,8 @@ export default function Message({
             <button
               type="button"
               onClick={handleClose}
-              aria-label="Close message"
               className="rounded-full text-[var(--muted)] w-7 h-7 flex items-center justify-center hover:text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring-color)] focus:ring-offset-2"
+              aria-label={t("notifications.message.close")}
             >
               <span aria-hidden="true">X</span>
             </button>

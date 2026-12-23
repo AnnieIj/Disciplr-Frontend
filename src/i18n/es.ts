@@ -586,4 +586,48 @@ export const es: PartialMessageCatalog = {
   'error.tryAgain': 'Intentar de nuevo',
   'error.refresh': 'Actualizar',
   'error.contactSupport': 'Contactar a soporte',
+
+  // Notifications — settings, bell, and message panel
+  'notifications.settings.title': 'Configuración de notificaciones',
+  'notifications.settings.email': 'Notificación por correo',
+  'notifications.settings.push': 'Notificación push',
+  'notifications.settings.pushUnsupported':
+    'Este navegador no admite notificaciones de escritorio, por lo que la entrega push no está disponible.',
+  'notifications.settings.pushBlocked':
+    'Las notificaciones de escritorio están bloqueadas para este sitio. Permítelas en la configuración del sitio de tu navegador y vuelve a activar la notificación push.',
+  'notifications.settings.frequencyLabel': 'Frecuencia de notificaciones',
+  'notifications.settings.frequencyNotSet': 'Sin configurar',
+  'notifications.settings.frequencyOccurrence': 'Por evento',
+  'notifications.settings.frequencyDaily': 'Diaria',
+  'notifications.settings.frequencyWeekly': 'Semanal',
+  'notifications.settings.frequencyNever': 'Nunca',
+  'notifications.settings.quietHours': 'Horas de silencio',
+  'notifications.settings.enableQuietHours': 'Activar horas de silencio',
+  'notifications.settings.quietHoursActiveNow': 'Horas de silencio activas ahora',
+  'notifications.settings.quietHoursInactive': 'Horas de silencio inactivas',
+  'notifications.settings.quietHoursStart': 'Inicio de horas de silencio',
+  'notifications.settings.quietHoursEnd': 'Fin de horas de silencio',
+  'notifications.settings.quietHoursInvalid':
+    'Las horas de inicio y fin deben ser diferentes.',
+  'notifications.settings.reset': 'Restablecer preferencias',
+  'notifications.settings.vaultTitle': 'Notificaciones de bóvedas',
+  'notifications.settings.vaultsLoading': 'Cargando bóvedas...',
+  'notifications.settings.vaultsError': 'No se pudieron cargar las bóvedas.',
+  'notifications.settings.vaultsEmpty': 'No se encontraron bóvedas.',
+  'notifications.settings.vaultToggle': 'Notificaciones de {name}',
+  'notifications.bell.ariaLabel':
+    'Notificaciones, {count} notificación sin leer|Notificaciones, {count} notificaciones sin leer',
+  'notifications.message.untitled': 'Notificación sin título',
+  'notifications.message.new': 'Nueva',
+  'notifications.message.delete': 'Eliminar',
+  'notifications.message.close': 'Cerrar mensaje',
+  'notifications.message.typeFallback': 'Notificación',
+  'notifications.message.type.vaultCreated': 'Bóveda creada correctamente',
+  'notifications.message.type.milestoneValidated': 'Hito validado',
+  'notifications.message.type.vaultDeadlineApproaching':
+    'Fecha límite de bóveda próxima',
+  'notifications.message.type.fundsReleased': 'Fondos liberados',
+  'notifications.message.type.fundsRedirected': 'Fondos redirigidos',
+  'notifications.message.type.verificationRequested': 'Verificación solicitada',
+  'notifications.message.type.systemAnnouncement': 'Anuncio del sistema',
 };
