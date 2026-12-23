@@ -1,6 +1,5 @@
 import { useMemo } from 'react'
 import type { KpiMetrics } from '../../utils/analyticsKpis'
-import type { AnalyticsSeriesColors } from '../analyticsTheme'
 import { computeBenchmarkData, type BenchmarkMetricId } from '../analyticsData'
 import { useT, type MessageKey } from '../../i18n'
 import { formatNumber } from '../../utils/format'
@@ -15,10 +14,8 @@ const METRIC_KEYS: Record<BenchmarkMetricId, MessageKey> = {
 
 export function BenchmarkSection({
   kpis,
-  seriesColors,
 }: {
   kpis: KpiMetrics
-  seriesColors: AnalyticsSeriesColors
 }) {
   const t = useT()
   const benchmarkData = useMemo(() => computeBenchmarkData(kpis), [kpis])

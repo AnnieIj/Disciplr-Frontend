@@ -96,7 +96,7 @@ export type { Vault, VaultTransaction };
 // data that is specific to the VaultTransactions explorer view.
 export interface VaultActivityRecord {
   id: string;
-  type: "create" | "validate" | "release" | "redirect";
+  type: "create" | "validate" | "release" | "redirect" | "unknown";
   vaultId?: string;
   vault: string;
   amount: number;

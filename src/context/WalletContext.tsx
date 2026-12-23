@@ -10,7 +10,6 @@ import {
     recordWalletTelemetry,
     classifyConnectError,
     resolveConnectTimeoutMs,
-    type ConnectErrorCode,
 } from '../utils/walletTelemetry';
 import { setDemoMode } from '../services/vaultService';
 import { resetDemoStore } from '../services/demoStore';

@@ -63,7 +63,6 @@ export default function Message({
     previousFocusRef.current = null;
   };
 
-  const safeId = typeof id === "string" ? id : "";
   const safeRead = Boolean(read);
 
   return (

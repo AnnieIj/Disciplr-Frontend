@@ -34,13 +34,14 @@ import {
   TRANSACTION_TYPES,
 } from "../utils/transactionsQuery";
 
-type NetworkName = Parameters<typeof getExplorerTxUrl>[1] | string;
+type NetworkName = Parameters<typeof getExplorerTxUrl>[1];
 
 const LABEL: Record<VaultActivityRecord["type"], string> = {
   create: "Vault created",
   validate: "Milestone validated",
   release: "Funds released",
   redirect: "Funds redirected",
+  unknown: "Unknown activity",
 };
 
 function TxHashCell({ hash, network }: { hash: string | undefined | null; network: NetworkName }) {

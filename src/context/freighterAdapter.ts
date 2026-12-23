@@ -39,4 +39,11 @@ export const defaultFreighterAdapter: FreighterAdapter = {
   requestAccess,
   getAddress,
   getNetworkDetails,
+  setAllowed: async () => {
+    await setAllowed();
+  },
+  requestAccess: async () => {
+    const result = await requestAccess();
+    return Boolean(result?.address);
+  },
 };

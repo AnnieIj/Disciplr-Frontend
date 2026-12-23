@@ -1,4 +1,4 @@
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { useMemo } from 'react';
 import { Text } from '../components/Text';
 import { useVerifierStore, type ValidationTask } from '../Zustand/Store';
@@ -38,7 +38,6 @@ function sanitizeTasks(value: unknown): ValidationTask[] {
 }
 
 export default function VerifierDashboard() {
-  const navigate = useNavigate();
   const now = useCurrentTime();
   
   // Defensive coalescing: a partially hydrated or malformed store snapshot

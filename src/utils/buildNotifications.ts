@@ -6,10 +6,10 @@ export type NotificationBuildPreferences = {
   vaultOverrides?: Record<string, boolean>;
 };
 
-const ACTIVITY_TYPES: Record<
+const ACTIVITY_TYPES: Partial<Record<
   VaultActivityRecord["type"],
   { type: NotificationItem["type"]; category: string; title: string; verb: string; urgent: boolean }
-> = {
+>> = {
   create: { type: "vault_created_successfully", category: "vault", title: "Vault Created", verb: "was created", urgent: false },
   validate: { type: "milestone_validated", category: "milestone", title: "Milestone Validated", verb: "was validated", urgent: false },
   release: { type: "funds_released", category: "funds", title: "Funds Released", verb: "released funds", urgent: false },

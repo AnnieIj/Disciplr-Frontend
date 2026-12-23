@@ -278,7 +278,7 @@ export default function Analytics() {
       <CapitalFlowSection seriesColors={seriesColors} />
 
       {/* ── SECTION 6: Benchmarking ── */}
-      <BenchmarkSection kpis={kpis} seriesColors={seriesColors} />
+      <BenchmarkSection kpis={kpis} />
 
       {/* ── SECTION 7: Goal Setting ── */}
       <GoalsSection

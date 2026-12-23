@@ -169,13 +169,23 @@ export default function VaultTransactions() {
   const handleExportCsv = useCallback(() => {
     if (sortedTransactions.length === 0) return;
     const filename = buildVaultTransactionsFilename(vault?.id ?? id ?? "", new Date());
-    exportTransactionsCsv(sortedTransactions, filename, {
+    const exportRows = sortedTransactions.map((tx) => ({
+      id: tx.id,
+      type: tx.type,
+      vault: vault?.name ?? vault?.id ?? id ?? "",
+      amount: tx.rawAmount ?? tx.amount ?? 0,
+      fee: tx.fee ?? null,
+      status: "confirmed",
+      timestamp: tx.timestamp,
+      hash: tx.hash,
+    }));
+    exportTransactionsCsv(exportRows, filename, {
       explorerUrl: (hash: string) => getExplorerTxUrl(hash, network) ?? "",
     });
     setExportStatus(
       `Exported ${sortedTransactions.length} ${sortedTransactions.length === 1 ? "transaction" : "transactions"}`,
     );
-  }, [sortedTransactions, vault?.id, id, network]);
+  }, [sortedTransactions, vault?.id, vault?.name, id, network]);
 
   if (!isValidId) {
     return <InvalidIdView id={id ?? ""} />;
