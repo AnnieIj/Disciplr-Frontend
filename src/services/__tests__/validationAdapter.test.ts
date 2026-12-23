@@ -3,6 +3,7 @@ import type { ApiVault } from "../api";
 import {
   isPendingApiMilestone,
   mapApiMilestoneToValidationTask,
+  mapApiVaultsToValidationHistory,
   mapApiVaultsToValidationTasks,
 } from "../validationAdapter";
 import { formatUsdc } from "../../utils/format";
@@ -78,5 +79,69 @@ describe("validationAdapter", () => {
     );
 
     expect(task.vaultName).toBe("Vault vault-1");
+  });
+
+  describe("mapApiVaultsToValidationHistory", () => {
+    const historyVault: ApiVault = {
+      ...vault,
+      milestones: [
+        { id: "m-1", title: "Validated work", amount: "1000", dueDate: "2026-03-01", status: "validated" },
+        { id: "m-2", title: "Failed work", amount: "1500", dueDate: "2026-04-01", status: "failed" },
+        { id: "m-3", title: "Still pending", amount: "500", dueDate: "2026-05-01", status: "pending" },
+      ],
+    };
+
+    const activity = [
+      {
+        id: "act-1",
+        type: "validate",
+        vaultId: "vault-1",
+        hash: "0xvalidate",
+        timestamp: new Date("2026-03-02T10:00:00.000Z"),
+        memo: "Validated milestone: Validated work",
+      },
+      {
+        id: "act-2",
+        type: "redirect",
+        vaultId: "vault-1",
+        hash: "0xredirect",
+        timestamp: new Date("2026-04-02T11:00:00.000Z"),
+        memo: "Funds redirected for vault: API Vault",
+      },
+    ];
+
+    it("returns only milestones verified by the given address with decisions derived from status", () => {
+      const result = mapApiVaultsToValidationHistory(
+        [historyVault, { ...historyVault, id: "vault-other", verifier: "GOTHER" }],
+        activity,
+        "GVERIFIER",
+      );
+
+      expect(result).toHaveLength(2);
+      expect(result.map((task) => task.id)).toEqual(["vault-1:m-2", "vault-1:m-1"]);
+      expect(result.find((task) => task.id === "vault-1:m-1")?.status).toBe("approved");
+      expect(result.find((task) => task.id === "vault-1:m-2")?.status).toBe("rejected");
+    });
+
+    it("joins decision timestamps and transaction hashes from validate/redirect activity", () => {
+      const result = mapApiVaultsToValidationHistory([historyVault], activity, "GVERIFIER");
+      const approved = result.find((task) => task.id === "vault-1:m-1");
+      const rejected = result.find((task) => task.id === "vault-1:m-2");
+
+      expect(approved).toMatchObject({
+        decidedAt: "2026-03-02T10:00:00.000Z",
+        txHash: "0xvalidate",
+        vaultId: "vault-1",
+        milestoneId: "m-1",
+      });
+      expect(rejected).toMatchObject({
+        decidedAt: "2026-04-02T11:00:00.000Z",
+        txHash: "0xredirect",
+      });
+    });
+
+    it("returns an empty list for a blank verifier address", () => {
+      expect(mapApiVaultsToValidationHistory([historyVault], activity, "  ")).toEqual([]);
+    });
   });
 });

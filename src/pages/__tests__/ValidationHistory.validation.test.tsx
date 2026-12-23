@@ -50,9 +50,14 @@ function statValue(label: string): string {
 const NO_MATCH = 'No matching validations';
 
 function setHistory(tasks: unknown[]) {
+  const state = {
+    validationHistory: tasks,
+    historyStatus: 'ready',
+    historyError: null,
+    loadHistory: vi.fn(),
+  };
   vi.mocked(useVerifierStore).mockImplementation(
-    ((selector: (s: { validationHistory: unknown[] }) => unknown) =>
-      selector({ validationHistory: tasks })) as never,
+    ((selector: (s: typeof state) => unknown) => selector(state)) as never,
   );
 }
 

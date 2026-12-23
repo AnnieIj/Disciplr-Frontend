@@ -144,15 +144,20 @@ const longHistory: ValidationTask[] = [
   },
 ];
 
-function LocationDisplay() {
-  const location = useLocation();
-  return <div data-testid="location-search">{location.search}</div>;
-}
+const loadHistoryMock = vi.fn();
 
-function renderHistory(history = baseHistory, path = '/verifier/history') {
+function renderHistory(
+  history = baseHistory,
+  overrides: { historyStatus?: string; historyError?: string | null } = {},
+) {
+  const state = {
+    validationHistory: history,
+    historyStatus: overrides.historyStatus ?? 'ready',
+    historyError: overrides.historyError ?? null,
+    loadHistory: loadHistoryMock,
+  };
   vi.mocked(useVerifierStore).mockImplementation(
-    ((selector: (state: { validationHistory: typeof history }) => unknown) =>
-      selector({ validationHistory: history })) as typeof useVerifierStore,
+    ((selector: (s: typeof state) => unknown) => selector(state)) as typeof useVerifierStore,
   );
 
   return render(
@@ -182,6 +187,38 @@ describe('ValidationHistory', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     window.localStorage.clear();
+    loadHistoryMock.mockReset();
+  });
+
+  it('loads history on mount', () => {
+    renderHistory();
+
+    expect(loadHistoryMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders the loading state while history is loading', () => {
+    renderHistory([], { historyStatus: 'loading' });
+
+    expect(screen.getByText('Loading validation history...')).toBeInTheDocument();
+  });
+
+  it('renders a retry alert when history loading fails and retries on click', () => {
+    renderHistory([], { historyStatus: 'error', historyError: 'boom' });
+
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('Validation history could not be loaded');
+    expect(alert).toHaveTextContent('boom');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(loadHistoryMock).toHaveBeenCalledWith({ force: true });
+  });
+
+  it('shows the From API source marker in API mode', () => {
+    vi.stubEnv('VITE_API', 'https://api.test/api');
+    renderHistory();
+
+    expect(screen.getByTestId('history-source')).toHaveTextContent('From API');
+    vi.unstubAllEnvs();
   });
 
   it('renders summary stats and first page of validation history', () => {

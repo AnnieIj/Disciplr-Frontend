@@ -15,7 +15,7 @@ import type { ValidationTask } from "../Zustand/Store";
 import type { SubmitValidationInput } from "./api";
 import { MASTER_VAULTS } from "../fixtures/vaults";
 import { MASTER_ACTIVITY } from "../fixtures/transactions";
-import { initialPending } from "../fixtures/validations";
+import { initialPending, initialHistory } from "../fixtures/validations";
 import { cached, invalidate, type CacheOptions } from "./queryCache";
 import {
   isValidVaultRouteId,
@@ -34,6 +34,7 @@ import {
   apiValidateNextMilestone,
   apiFailVault,
   apiListPendingValidations,
+  apiListValidationHistory,
   apiSubmitValidation,
   apiListActivity,
   apiListTransactions,
@@ -68,14 +69,40 @@ export function invalidateVaultCaches(id?: string): void {
 }
 
 export const PENDING_VALIDATIONS_CACHE_KEY = "validations:pending";
+export const VALIDATION_HISTORY_CACHE_PREFIX = "validations:history:";
 
 export function invalidatePendingValidationsCache(): void {
   invalidate(PENDING_VALIDATIONS_CACHE_KEY);
 }
 
+export function invalidateValidationHistoryCache(verifier?: string): void {
+  invalidate(
+    verifier
+      ? `${VALIDATION_HISTORY_CACHE_PREFIX}${verifier}`
+      : VALIDATION_HISTORY_CACHE_PREFIX,
+  );
+}
+
 export function listPendingValidations(options?: CacheOptions): Promise<ValidationTask[]> {
   if (!isApiEnabled()) return Promise.resolve([...initialPending]);
   return cached(PENDING_VALIDATIONS_CACHE_KEY, apiListPendingValidations, options);
+}
+
+/**
+ * Decision history for a verifier. API mode derives it from vaults + activity;
+ * offline mode keeps the fixture history.
+ */
+export function listValidationHistory(
+  verifier: string,
+  options?: CacheOptions,
+): Promise<ValidationTask[]> {
+  if (!isApiEnabled()) return Promise.resolve([...initialHistory]);
+  if (!verifier) return Promise.resolve([]);
+  return cached(
+    `${VALIDATION_HISTORY_CACHE_PREFIX}${verifier}`,
+    () => apiListValidationHistory(verifier),
+    options,
+  );
 }
 
 export async function submitValidation(input: SubmitValidationInput): Promise<void> {

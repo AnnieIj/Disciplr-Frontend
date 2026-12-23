@@ -1,13 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockSubmitValidation, mockListPendingValidations } = vi.hoisted(() => ({
+const {
+  mockSubmitValidation,
+  mockListPendingValidations,
+  mockListValidationHistory,
+  mockInvalidateValidationHistoryCache,
+} = vi.hoisted(() => ({
   mockSubmitValidation: vi.fn(),
   mockListPendingValidations: vi.fn(),
+  mockListValidationHistory: vi.fn(),
+  mockInvalidateValidationHistoryCache: vi.fn(),
 }));
 
 vi.mock("../../services/vaultService", () => ({
   submitValidation: mockSubmitValidation,
   listPendingValidations: mockListPendingValidations,
+  listValidationHistory: mockListValidationHistory,
+  invalidateValidationHistoryCache: mockInvalidateValidationHistoryCache,
 }));
 
 import {
@@ -16,6 +25,7 @@ import {
   type ValidationTask,
 } from "../Store";
 import { initialPending } from "../../fixtures/validations";
+import { __resetSessionForTests, __setSessionForTests } from "../sessionBoundary";
 
 const task = (id: string, extra: Partial<ValidationTask> = {}): ValidationTask => ({
   id,
@@ -36,8 +46,12 @@ describe("verifier store — API mode", () => {
     vi.stubEnv("VITE_API", "https://api.test/api");
     mockSubmitValidation.mockReset();
     mockListPendingValidations.mockReset();
+    mockListValidationHistory.mockReset();
+    mockInvalidateValidationHistoryCache.mockReset();
     mockSubmitValidation.mockResolvedValue(undefined);
     mockListPendingValidations.mockResolvedValue([]);
+    mockListValidationHistory.mockResolvedValue([]);
+    __resetSessionForTests();
     useVerifierStore.setState({
       pendingDecisions: {},
       pendingValidations: [
@@ -51,7 +65,78 @@ describe("verifier store — API mode", () => {
 
   afterEach(() => {
     __setDecisionUndoMsForTests(null);
+    __resetSessionForTests();
     vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  it("starts with empty history in API mode (no fixture flash)", async () => {
+    vi.resetModules();
+    const fresh = await import("../Store");
+
+    expect(fresh.useVerifierStore.getState().validationHistory).toEqual([]);
+    expect(fresh.useVerifierStore.getState().historyStatus).toBe("idle");
+  });
+
+  it("loads history for the connected wallet and deduplicates local decisions", async () => {
+    __setSessionForTests({ address: "GVERIFIER", network: "TESTNET" });
+    useVerifierStore.setState({
+      validationHistory: [
+        task("vault-1:m-1", { status: "approved", notes: "local note", decidedAt: "2026-03-02T09:00:00.000Z" }),
+      ],
+    });
+    mockListValidationHistory.mockResolvedValueOnce([
+      task("vault-1:m-1", {
+        status: "approved",
+        decidedAt: "2026-03-02T10:00:00.000Z",
+        txHash: "0xvalidate",
+      }),
+      task("vault-1:m-2", { status: "rejected", decidedAt: "2026-04-02T11:00:00.000Z" }),
+    ]);
+
+    await useVerifierStore.getState().loadHistory();
+
+    expect(mockListValidationHistory).toHaveBeenCalledWith("GVERIFIER", undefined);
+    const state = useVerifierStore.getState();
+    expect(state.historyStatus).toBe("ready");
+    expect(state.validationHistory).toHaveLength(2);
+    expect(state.validationHistory[0]).toMatchObject({
+      id: "vault-1:m-1",
+      notes: "local note",
+      txHash: "0xvalidate",
+    });
+  });
+
+  it("stores an error when history loading fails", async () => {
+    __setSessionForTests({ address: "GVERIFIER", network: "TESTNET" });
+    mockListValidationHistory.mockRejectedValueOnce(new Error("history unavailable"));
+
+    await useVerifierStore.getState().loadHistory();
+
+    const state = useVerifierStore.getState();
+    expect(state.historyStatus).toBe("error");
+    expect(state.historyError).toBe("history unavailable");
+  });
+
+  it("clears history when the connected wallet changes", async () => {
+    __setSessionForTests({ address: "GVERIFIER", network: "TESTNET" });
+    useVerifierStore.setState({
+      validationHistory: [task("vault-1:m-1", { status: "approved" })],
+      historyStatus: "ready",
+    });
+
+    __setSessionForTests({ address: "GOTHER", network: "TESTNET" });
+
+    expect(useVerifierStore.getState().validationHistory).toEqual([]);
+    expect(useVerifierStore.getState().historyStatus).toBe("idle");
+  });
+
+  it("invalidates cached history after submitting decisions", async () => {
+    __setSessionForTests({ address: "GVERIFIER", network: "TESTNET" });
+
+    await useVerifierStore.getState().batchApprove(["a"], "note");
+
+    expect(mockInvalidateValidationHistoryCache).toHaveBeenCalledWith("GVERIFIER");
   });
 
   it("loads the queue from the API and honours force", async () => {

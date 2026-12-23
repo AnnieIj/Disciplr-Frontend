@@ -7,7 +7,10 @@
 import type { Vault, VaultTransaction, Milestone, VaultStatus } from "../types/vault";
 import type { ValidationTask } from "../Zustand/Store";
 import type { VaultActivityRecord } from "./vaultService";
-import { mapApiVaultsToValidationTasks } from "./validationAdapter";
+import {
+  mapApiVaultsToValidationHistory,
+  mapApiVaultsToValidationTasks,
+} from "./validationAdapter";
 import { verifyCreateIntegrity } from "./createIntegrity";
 import { formatDate, formatUsdc } from "../utils/format";
 import { withTimeout, ConnectTimeoutError } from "../utils/withTimeout";
@@ -943,6 +946,32 @@ export async function apiListPendingValidations(): Promise<ValidationTask[]> {
     vaults.push(parsed.value);
   });
   return mapApiVaultsToValidationTasks(vaults);
+}
+
+export async function apiListValidationHistory(verifier: string): Promise<ValidationTask[]> {
+  if (!isApiEnabled()) throw new ApiError("API not configured", 0);
+  const endpoint = "/vaults";
+  const [raw, activity] = await Promise.all([
+    request<unknown>(endpoint),
+    apiListActivity(),
+  ]);
+  if (!Array.isArray(raw)) {
+    throw invalidResponseError(endpoint, ["Expected an array of vaults."]);
+  }
+  const vaults: ApiVault[] = [];
+  raw.forEach((item, index) => {
+    const parsed = parseApiVault(item);
+    if (!parsed.ok) {
+      logger.warn("Dropping invalid vault from validation history response", {
+        endpoint,
+        index,
+        issues: parsed.issues,
+      });
+      return;
+    }
+    vaults.push(parsed.value);
+  });
+  return mapApiVaultsToValidationHistory(vaults, activity, verifier);
 }
 
 export type ValidationDecision = "approve" | "reject";

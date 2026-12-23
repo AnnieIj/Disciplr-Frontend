@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { Text } from '../components/Text';
 import { useVerifierStore, type ValidationTask } from '../Zustand/Store';
 import VerifierMetrics from '../components/VerifierMetrics';
@@ -46,6 +46,11 @@ export default function VerifierDashboard() {
   // `computeVerifierMetrics` in ../utils/verifierMetrics.ts.
   const pendingValidations = useVerifierStore((state) => state.pendingValidations);
   const validationHistory = useVerifierStore((state) => state.validationHistory);
+  const loadHistory = useVerifierStore((state) => state.loadHistory);
+
+  useEffect(() => {
+    if (typeof loadHistory === 'function') void loadHistory();
+  }, [loadHistory]);
 
   const safeHistory = useMemo(() => sanitizeTasks(validationHistory ?? []), [validationHistory]);
   const safePending = useMemo(() => {
