@@ -417,8 +417,8 @@ export default function ValidationDetail() {
                 aria-disabled={!gateOpen || isSubmitting}
                 className="w-full py-3 font-bold rounded transition disabled:opacity-50 disabled:cursor-not-allowed"
                 style={{
-                  background: gateOpen ? 'var(--success)' : 'var(--muted)',
-                  color: 'white',
+                  background: gateOpen ? 'var(--success)' : 'var(--surface-raised)',
+                  color: gateOpen ? 'var(--success-fg)' : 'var(--muted)',
                   cursor: gateOpen && !isSubmitting ? 'pointer' : 'not-allowed',
                   opacity: gateOpen && !isSubmitting ? 1 : 0.5,
                 }}
@@ -429,7 +429,7 @@ export default function ValidationDetail() {
                 onClick={() => handleOpenModal('reject')}
                 disabled={isSubmitting}
                 className="w-full py-3 font-bold rounded transition disabled:opacity-50 disabled:cursor-not-allowed"
-                style={{ background: 'var(--danger)', color: 'white' }}
+                style={{ background: 'var(--danger)', color: 'var(--danger-fg)' }}
               >
                 {isSubmitting && confirmAction === 'reject' ? 'Rejecting…' : 'Reject Milestone'}
               </button>

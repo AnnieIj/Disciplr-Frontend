@@ -42,8 +42,8 @@ export function ConnectivityBanner() {
       role="status"
       aria-live="polite"
       style={{
-        background: isOffline ? 'var(--danger, #ef4444)' : 'var(--warning, #f59e0b)',
-        color: '#fff',
+        background: isOffline ? 'var(--danger)' : 'var(--warning)',
+        color: isOffline ? 'var(--danger-fg)' : 'var(--warning-fg)',
         padding: '0.75rem 1.5rem',
         display: 'flex',
         alignItems: 'center',
@@ -67,10 +67,10 @@ export function ConnectivityBanner() {
         onClick={handleRetry}
         disabled={retrying}
         style={{
-          background: 'rgba(255, 255, 255, 0.2)',
-          border: '1px solid rgba(255, 255, 255, 0.4)',
+          background: 'transparent',
+          border: '1px solid currentColor',
           borderRadius: 'var(--radius, 6px)',
-          color: '#fff',
+          color: 'inherit',
           padding: '0.35rem 0.75rem',
           cursor: retrying ? 'not-allowed' : 'pointer',
           fontWeight: 600,

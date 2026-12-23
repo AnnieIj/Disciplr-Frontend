@@ -3,12 +3,13 @@
  * onto the generated design-system tokens (tokens.generated.css) so components
  * do not change. Imported after tokens.generated.css and before index.css.
  *
- * DELIBERATE OVERRIDE (accent): the design-system brand primary (--color-primary,
- * #1E40AF blue) is used for focus rings / interactive borders, while the app's
- * primary *action* colour (--accent) stays green/teal. These per-theme accent
- * values have no token yet and are kept here, intentionally, until design adds
- * an `accent` token. --warning-transparent / --success-transparent etc. are
- * derived tints of their tokens.
+ * DELIBERATE SPLIT (primary vs accent): the design-system brand primary
+ * (--color-primary, #1E40AF blue) backs focus rings / interactive borders,
+ * while the app's primary *action* colour (--accent) is the green/teal
+ * `color.accent` token pair. The foreground partners for filled controls
+ * (--accent-fg, --success-fg, --danger-fg, --warning-fg) resolve to token
+ * values chosen for WCAG AA (4.5:1) on their fills in both themes.
+ * --warning-transparent / --success-transparent etc. are derived tints.
  */
 
 :root {
@@ -21,23 +22,26 @@
   --muted: var(--color-neutral-600);
   --hover: var(--color-neutral-200);
 
-  /* Status */
+  /* Status fills and their contrast-safe foreground partners */
   --danger: var(--color-error);
   --danger-text: #b91c1c;
+  --danger-fg: var(--color-danger-fg);
   --danger-transparent: rgba(220, 38, 38, 0.1);
   --success: var(--color-success);
   --success-text: #065f46;
+  --success-fg: var(--color-success-fg);
   --success-transparent: rgba(5, 153, 103, 0.1);
   --warning: var(--color-warning);
   --warning-text: #92400e;
+  --warning-fg: var(--color-warning-fg);
   --warning-transparent: rgba(217, 119, 6, 0.1);
   --info: var(--color-info);
 
-  /* Accent: deliberate override, see header */
-  --accent: #00c389;
-  --accent-dim: #00996e;
-  --accent-fg: #ffffff;
-  --accent-transparent: rgba(0, 195, 137, 0.1);
+  /* Accent action colour and its foreground partner (both flip in dark) */
+  --accent: var(--color-accent);
+  --accent-dim: var(--color-accent-dim);
+  --accent-fg: var(--color-accent-fg);
+  --accent-transparent: rgba(10, 118, 104, 0.1);
 
   /* Semantic borders (light) */
   --border-default: var(--border-color-light-default);
@@ -108,9 +112,6 @@
     --success-transparent: rgba(16, 185, 129, 0.1);
     --warning-text: var(--color-warning);
     --warning-transparent: rgba(245, 158, 11, 0.1);
-    --accent: #14b8a6;
-    --accent-dim: #0d9488;
-    --accent-fg: #042f2e;
     --accent-transparent: rgba(20, 184, 166, 0.1);
     --border-default: var(--border-color-dark-default);
     --border-subtle: var(--border-color-dark-subtle);
@@ -136,9 +137,6 @@
   --success-transparent: rgba(16, 185, 129, 0.1);
   --warning-text: var(--color-warning);
   --warning-transparent: rgba(245, 158, 11, 0.1);
-  --accent: #14b8a6;
-  --accent-dim: #0d9488;
-  --accent-fg: #042f2e;
   --accent-transparent: rgba(20, 184, 166, 0.1);
   --border-default: var(--border-color-dark-default);
   --border-subtle: var(--border-color-dark-subtle);
@@ -148,9 +146,11 @@
   --border-success: var(--border-color-dark-success);
 }
 
-/* Light theme: manual override (higher-contrast accent, as before) */
+/* Light theme: manual override.
+ * The generated token layer already defines the light values on :root and the
+ * dark overrides only apply under [data-theme="dark"] / prefers-color-scheme,
+ * so no per-variable light overrides are needed here. The block is kept as the
+ * documented anchor for future light-only adjustments.
+ */
 :root[data-theme="light"] {
-  --accent: #0a7668;
-  --accent-dim: #095c4f;
-  --accent-transparent: rgba(10, 118, 104, 0.1);
 }

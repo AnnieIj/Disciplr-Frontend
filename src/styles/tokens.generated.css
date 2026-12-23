@@ -30,6 +30,9 @@
   --breakpoint-md: 768px;
   --breakpoint-sm: 640px;
   --breakpoint-xl: 1280px;
+  --color-accent: #0A7668;
+  --color-accent-dim: #095C4F;
+  --color-accent-fg: #FFFFFF;
   --color-chart-axis: #6B7280;
   --color-chart-categorical-1: #1E40AF;
   --color-chart-categorical-2: #0D9488;
@@ -46,6 +49,7 @@
   --color-chart-tooltipBorder: #E5E7EB;
   --color-chart-tooltipLabel: #6B7280;
   --color-chart-tooltipText: #111827;
+  --color-danger-fg: #FFFFFF;
   --color-error: #DC2626;
   --color-financial-negative: #DC2626;
   --color-financial-neutral: #6B7280;
@@ -64,7 +68,9 @@
   --color-primary: #1E40AF;
   --color-secondary: #0D9488;
   --color-success: #059669;
+  --color-success-fg: #020617;
   --color-warning: #D97706;
+  --color-warning-fg: #020617;
   --grid-desktop-columns: 12;
   --grid-desktop-gutter: 24px;
   --grid-desktop-margin: 48px;
@@ -264,6 +270,9 @@
 
 :root[data-theme="dark"] {
   --border-focusRing-color: #3B82F6;
+  --color-accent: #14B8A6;
+  --color-accent-dim: #0D9488;
+  --color-accent-fg: #020617;
   --color-chart-axis: #9CA3AF;
   --color-chart-categorical-1: #3B82F6;
   --color-chart-categorical-2: #14B8A6;
@@ -279,6 +288,7 @@
   --color-chart-tooltipBorder: #1E2D42;
   --color-chart-tooltipLabel: #6B7A8F;
   --color-chart-tooltipText: #E8EDF5;
+  --color-danger-fg: #020617;
   --color-error: #EF4444;
   --color-financial-negative: #EF4444;
   --color-financial-neutral: #9CA3AF;
@@ -299,6 +309,9 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --border-focusRing-color: #3B82F6;
+    --color-accent: #14B8A6;
+    --color-accent-dim: #0D9488;
+    --color-accent-fg: #020617;
     --color-chart-axis: #9CA3AF;
     --color-chart-categorical-1: #3B82F6;
     --color-chart-categorical-2: #14B8A6;
@@ -314,6 +327,7 @@
     --color-chart-tooltipBorder: #1E2D42;
     --color-chart-tooltipLabel: #6B7A8F;
     --color-chart-tooltipText: #E8EDF5;
+    --color-danger-fg: #020617;
     --color-error: #EF4444;
     --color-financial-negative: #EF4444;
     --color-financial-neutral: #9CA3AF;

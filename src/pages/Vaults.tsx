@@ -349,7 +349,7 @@ export default function Vaults() {
                 padding: "6px 16px",
                 borderRadius: "var(--radius)",
                 background: "var(--accent)",
-                color: "#fff",
+                color: "var(--accent-fg)",
                 border: "none",
                 cursor: "pointer",
                 font: "inherit",

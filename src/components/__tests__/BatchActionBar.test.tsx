@@ -32,6 +32,18 @@ describe('BatchActionBar', () => {
     expect(screen.getByRole('button', { name: /Reject Selected/i })).toBeDisabled();
   });
 
+  it('styles the batch buttons with contrast-safe foreground tokens', () => {
+    renderBar();
+
+    const approveStyle = screen.getByRole('button', { name: /Approve Selected/i }).getAttribute('style');
+    expect(approveStyle).toContain('var(--success)');
+    expect(approveStyle).toContain('var(--success-fg)');
+
+    const rejectStyle = screen.getByRole('button', { name: /Reject Selected/i }).getAttribute('style');
+    expect(rejectStyle).toContain('var(--danger-transparent)');
+    expect(rejectStyle).toContain('var(--danger)');
+  });
+
   it('opens the confirmation modal when Approve Selected is clicked', () => {
     renderBar();
 

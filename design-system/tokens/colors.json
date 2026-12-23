@@ -81,6 +81,60 @@
         }
       }
     },
+    "accent": {
+      "light": {
+        "$type": "color",
+        "$value": "#0A7668",
+        "$description": "Primary action colour backing accent fills in light mode",
+        "hex": "#0A7668"
+      },
+      "dark": {
+        "$type": "color",
+        "$value": "#14B8A6",
+        "$description": "Primary action colour backing accent fills in dark mode",
+        "hex": "#14B8A6"
+      }
+    },
+    "accent-dim": {
+      "light": {
+        "$type": "color",
+        "$value": "#095C4F",
+        "$description": "Dimmed/hover variant of the accent action colour in light mode",
+        "hex": "#095C4F"
+      },
+      "dark": {
+        "$type": "color",
+        "$value": "#0D9488",
+        "$description": "Dimmed/hover variant of the accent action colour in dark mode",
+        "hex": "#0D9488"
+      }
+    },
+    "accent-fg": {
+      "light": {
+        "$type": "color",
+        "$value": "#FFFFFF",
+        "$description": "Foreground text colour for accent fills in light mode",
+        "hex": "#FFFFFF",
+        "accessibility": {
+          "contrastRatios": {
+            "accent": 5.52
+          },
+          "wcagLevel": "AA"
+        }
+      },
+      "dark": {
+        "$type": "color",
+        "$value": "#020617",
+        "$description": "Foreground text colour for accent fills in dark mode",
+        "hex": "#020617",
+        "accessibility": {
+          "contrastRatios": {
+            "accent": 8.1
+          },
+          "wcagLevel": "AA"
+        }
+      }
+    },
     "success": {
       "light": {
         "$type": "color",
@@ -104,6 +158,32 @@
         "accessibility": {
           "wcagLevel": "AA",
           "colorblindSafe": true
+        }
+      }
+    },
+    "success-fg": {
+      "light": {
+        "$type": "color",
+        "$value": "#020617",
+        "$description": "Foreground text colour for success fills in light mode",
+        "hex": "#020617",
+        "accessibility": {
+          "contrastRatios": {
+            "success": 5.35
+          },
+          "wcagLevel": "AA"
+        }
+      },
+      "dark": {
+        "$type": "color",
+        "$value": "#020617",
+        "$description": "Foreground text colour for success fills in dark mode",
+        "hex": "#020617",
+        "accessibility": {
+          "contrastRatios": {
+            "success": 7.95
+          },
+          "wcagLevel": "AA"
         }
       }
     },
@@ -133,6 +213,32 @@
         }
       }
     },
+    "danger-fg": {
+      "light": {
+        "$type": "color",
+        "$value": "#FFFFFF",
+        "$description": "Foreground text colour for error/danger fills in light mode",
+        "hex": "#FFFFFF",
+        "accessibility": {
+          "contrastRatios": {
+            "error": 4.83
+          },
+          "wcagLevel": "AA"
+        }
+      },
+      "dark": {
+        "$type": "color",
+        "$value": "#020617",
+        "$description": "Foreground text colour for error/danger fills in dark mode",
+        "hex": "#020617",
+        "accessibility": {
+          "contrastRatios": {
+            "error": 5.36
+          },
+          "wcagLevel": "AA"
+        }
+      }
+    },
     "warning": {
       "light": {
         "$type": "color",
@@ -156,6 +262,32 @@
         "accessibility": {
           "wcagLevel": "AA",
           "colorblindSafe": true
+        }
+      }
+    },
+    "warning-fg": {
+      "light": {
+        "$type": "color",
+        "$value": "#020617",
+        "$description": "Foreground text colour for warning fills in light mode",
+        "hex": "#020617",
+        "accessibility": {
+          "contrastRatios": {
+            "warning": 6.33
+          },
+          "wcagLevel": "AA"
+        }
+      },
+      "dark": {
+        "$type": "color",
+        "$value": "#020617",
+        "$description": "Foreground text colour for warning fills in dark mode",
+        "hex": "#020617",
+        "accessibility": {
+          "contrastRatios": {
+            "warning": 9.39
+          },
+          "wcagLevel": "AA"
         }
       }
     },
@@ -184,8 +316,7 @@
           "colorblindSafe": true
         }
       }
-    }
-,
+    },
     "neutral": {
       "50": {
         "light": {
@@ -271,7 +402,7 @@
         "dark": {
           "$type": "color",
           "$value": "#D1D5DB",
-          "$description": "Secondary/caption text in dark mode (WCAG AA ≥ 4.5:1 on --bg)",
+          "$description": "Secondary/caption text in dark mode (WCAG AA \u2265 4.5:1 on --bg)",
           "hex": "#D1D5DB",
           "rgb": "rgb(209, 213, 219)",
           "hsl": "hsl(214, 12%, 84%)"
@@ -1050,4 +1181,3 @@
     }
   }
 }
-
