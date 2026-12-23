@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Text } from "@/components/Text";
 import { Switch } from "../components/Switch";
 import { useNotificationPreferences } from "../Zustand/Store";
 import { useWallet } from "../context/WalletContext";
 import { listVaults } from "../services/vaultService";
+import { ApiError } from "../services/api";
 import type { Vault } from "../types/vault";
 import { isValidQuietHoursRange, isQuietHoursActive } from "../utils/quietHours";
 import {
@@ -21,8 +22,16 @@ type Frequency = (typeof ALLOWED_FREQUENCIES)[number];
 const isAllowedFrequency = (value: unknown): value is Frequency =>
   typeof value === "string" && (ALLOWED_FREQUENCIES as readonly string[]).includes(value);
 
+function getTimeZoneOptions(selected: string): string[] {
+  const intl = Intl as typeof Intl & {
+    supportedValuesOf?: (key: "timeZone") => string[];
+  };
+  const available = intl.supportedValuesOf?.("timeZone") ?? ["UTC"];
+  return [...new Set([selected, ...available])].sort((a, b) => a.localeCompare(b));
+}
+
 export default function NotificationSettings() {
-  const { address } = useWallet();
+  const { address, isDemo } = useWallet();
   const {
     email: emailNotification,
     push: pushNotification,
@@ -32,11 +41,17 @@ export default function NotificationSettings() {
     setPush: setPushNotification,
     setFrequency,
     setQuietHours,
+    timezone,
+    setTimezone,
     vaultOverrides,
     setVaultOverride,
     pruneVaultOverrides,
-    reset,
+    saveToServer,
+    resetOnServer,
   } = useNotificationPreferences();
+  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "failed">("idle");
+  const [timezoneError, setTimezoneError] = useState<string | null>(null);
+  const timeZoneOptions = useMemo(() => getTimeZoneOptions(timezone), [timezone]);
 
   // Authorization/validation invariant: the persisted frequency must be one of
   // the known options. If it is not (stale state, tampering, partial write),
@@ -51,6 +66,10 @@ export default function NotificationSettings() {
   useEffect(() => {
     setQuietDraft(null);
   }, [quietHours.start, quietHours.end]);
+  useEffect(() => {
+    setSaveState("idle");
+    setTimezoneError(null);
+  }, [timezone, quietHours.enabled, quietHours.start, quietHours.end]);
   const quietHoursActive = useMemo(
     () => quietHours.enabled && isQuietHoursActive(new Date(), quietStartValue, quietEndValue),
     [quietHours.enabled, quietStartValue, quietEndValue]
@@ -141,9 +160,32 @@ export default function NotificationSettings() {
     [permissionPending, setPushNotification]
   );
 
-  function handleReset() {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!quietRangeIsValid) return;
+    setSaveState("saving");
+    setTimezoneError(null);
+    try {
+      await saveToServer(isDemo);
+      setSaveState("saved");
+    } catch (error) {
+      setSaveState("failed");
+      if (error instanceof ApiError && error.status === 400) {
+        setTimezoneError("The server rejected this time zone. Choose a valid time zone and try again.");
+      }
+    }
+  }
+
+  async function handleReset() {
     setQuietDraft(null);
-    reset();
+    setSaveState("saving");
+    setTimezoneError(null);
+    try {
+      await resetOnServer(isDemo);
+      setSaveState("saved");
+    } catch {
+      setSaveState("failed");
+    }
   }
 
   return (
@@ -153,7 +195,7 @@ export default function NotificationSettings() {
         style={{ zIndex: 'var(--z-index-base)' }}
       >
         <Text role="title" as="h2">Notification Settings</Text>
-        <div>
+        <form onSubmit={handleSubmit}>
           <div className="grid grid-cols-2 justify-center items-center mt-5">
             <Text role="body" as="p">
               Email Notification
@@ -209,6 +251,29 @@ export default function NotificationSettings() {
               <option value="4">Never</option>
             </select>
           </div>
+          <div className="flex justify-between items-center mt-5">
+            <label htmlFor="notification-timezone">
+              <Text role="body" as="span">Time Zone</Text>
+            </label>
+            <select
+              className="w-[200px] notification-settings-field"
+              id="notification-timezone"
+              name="notification-timezone"
+              value={timezone}
+              aria-invalid={timezoneError !== null}
+              aria-describedby={timezoneError ? "notification-timezone-error" : undefined}
+              onChange={(event) => setTimezone(event.target.value)}
+            >
+              {timeZoneOptions.map((zone) => (
+                <option key={zone} value={zone}>{zone}</option>
+              ))}
+            </select>
+          </div>
+          {timezoneError && (
+            <p id="notification-timezone-error" role="alert" className="mt-2 text-sm text-red-600">
+              {timezoneError}
+            </p>
+          )}
           <div className="mt-5">
             <div className="flex items-center justify-between gap-4">
               <Text role="body" as="span">
@@ -264,13 +329,29 @@ export default function NotificationSettings() {
           </div>
           <div className="flex justify-end items-center mt-5">
             <button
+              type="button"
               className="px-4 py-2 font-medium rounded transition notification-settings-reset"
               onClick={handleReset}
+              disabled={saveState === "saving"}
             >
               Reset Preferences
             </button>
           </div>
-        </div>
+          <div className="flex justify-end items-center gap-3 mt-4">
+            <span role={saveState === "failed" ? "alert" : "status"} aria-live="polite">
+              {saveState === "saving" && "Saving..."}
+              {saveState === "saved" && "Saved"}
+              {saveState === "failed" && "Failed to save preferences. Your edits are still here."}
+            </span>
+            <button
+              type="submit"
+              className="px-4 py-2 font-medium rounded transition notification-settings-reset"
+              disabled={saveState === "saving" || !quietRangeIsValid}
+            >
+              Save Preferences
+            </button>
+          </div>
+          </form>
       </div>
 
       <div 

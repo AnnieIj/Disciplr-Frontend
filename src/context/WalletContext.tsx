@@ -14,6 +14,8 @@ import {
 } from '../utils/walletTelemetry';
 import { setDemoMode } from '../services/vaultService';
 import { resetDemoStore } from '../services/demoStore';
+import { useNotificationPreferences } from '../Zustand/notificationPreferences';
+import { useToastStore } from '../Zustand/toastStore';
 import { withTimeout, ConnectTimeoutError } from '../utils/withTimeout';
 import { env } from '../config/env';
 import { createCrossTabChannel, type CrossTabChannel, type CrossTabMessage } from '../utils/crossTab';
@@ -233,6 +235,37 @@ export function WalletProvider({ children, adapter = defaultFreighterAdapter }: 
         demoModeRef.current = state.isDemo;
         setDemoMode(state.isDemo);
     }, [state.isDemo]);
+
+    useEffect(() => {
+        if (
+            state.sessionStatus !== 'authenticated' ||
+            !state.address ||
+            state.isDemo
+        ) {
+            return;
+        }
+        let active = true;
+        void useNotificationPreferences.getState().syncFromServer(state.isDemo).then((result) => {
+            if (!active || !result.serverNewer) return;
+            const noticeKey = 'disciplr:notification-preferences:server-newer-notice';
+            try {
+                if (window.localStorage.getItem(noticeKey) === 'true') return;
+                useToastStore.getState().push({
+                    message: 'Notification preferences were updated from your account.',
+                    variant: 'info',
+                    idempotencyKey: noticeKey,
+                });
+                window.localStorage.setItem(noticeKey, 'true');
+            } catch (error) {
+                logger.warn('Unable to save notification preference sync notice state.', error);
+            }
+        }).catch((error: unknown) => {
+            if (active) logger.warn('Unable to sync notification preferences.', error);
+        });
+        return () => {
+            active = false;
+        };
+    }, [state.address, state.sessionStatus, state.isDemo]);
 
     const fetchNetworkAndBalance = useCallback(
         async (pubKey: string, providedSeq?: number, knownNetwork?: WalletNetwork) => {

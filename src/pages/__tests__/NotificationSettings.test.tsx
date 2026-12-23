@@ -42,6 +42,8 @@ describe("NotificationSettings", () => {
 
   afterEach(() => {
     vi.clearAllMocks();
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
   });
 
   it("persists quiet-hours values across unmount and remount", async () => {
@@ -66,6 +68,47 @@ describe("NotificationSettings", () => {
     expect(screen.getByLabelText("Quiet Hours End")).toHaveValue(PREFERENCE_DEFAULTS.quietHours.end);
     expect(screen.getByLabelText("Notification Frequency")).toHaveValue(PREFERENCE_DEFAULTS.frequency);
     expect(screen.getByRole("switch", { name: "Creator vault notifications" })).toHaveAttribute("aria-checked", "false");
+  });
+
+  it("keeps edits and shows failure when saving preferences is rejected", async () => {
+    vi.stubEnv("VITE_API", "https://api.test/api");
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 400,
+      json: async () => ({ error: "Invalid timezone", details: ["timezone is invalid"] }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderSettings();
+    fireEvent.change(screen.getByLabelText("Quiet Hours Start"), { target: { value: "23:00" } });
+    fireEvent.change(screen.getByLabelText("Quiet Hours End"), { target: { value: "06:30" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save Preferences" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("server rejected this time zone");
+    expect(screen.getByText(/Failed to save preferences/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Quiet Hours Start")).toHaveValue("23:00");
+    expect(screen.getByLabelText("Quiet Hours End")).toHaveValue("06:30");
+  });
+
+  it("deletes server preferences before restoring local defaults", async () => {
+    vi.stubEnv("VITE_API", "https://api.test/api");
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ data: null }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderSettings();
+    fireEvent.change(screen.getByLabelText("Quiet Hours Start"), { target: { value: "23:00" } });
+    fireEvent.change(screen.getByLabelText("Quiet Hours End"), { target: { value: "06:30" } });
+    fireEvent.click(screen.getByRole("button", { name: "Reset Preferences" }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        "https://api.test/api/users/me/notification-preferences",
+        expect.objectContaining({ method: "DELETE" }),
+      );
+      expect(screen.getByLabelText("Quiet Hours Start")).toHaveValue(PREFERENCE_DEFAULTS.quietHours.start);
+    });
   });
 
   it("shows an inline error for equal times without persisting the invalid range", () => {

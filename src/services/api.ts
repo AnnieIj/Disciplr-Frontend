@@ -718,6 +718,13 @@ export async function apiDownloadExport(jobId: string, signal?: AbortSignal): Pr
   return response.blob();
 }
 
+export function apiRequest<T>(
+  path: string,
+  init?: RequestInit & { timeoutMs?: number },
+): Promise<T> {
+  return request<T>(path, init);
+}
+
 const toTx = (a: ApiActivity): VaultTransaction => ({
   id: a.id,
   type: normalizeActivityType(a.type),
