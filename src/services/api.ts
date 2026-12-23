@@ -27,7 +27,6 @@ import {
 } from "../utils/networkMismatch";
 import { isDemoModeActive } from "./demoMode";
 import { env } from "../config/env";
-import { env } from "../config/env";
 import { addBreadcrumb, normaliseApiEndpoint } from "../utils/breadcrumbs";
 
 export const getRawApiBase = (): string | null => {
@@ -518,9 +517,11 @@ function recordApiFailureBreadcrumb(path: string, status: number, attempts: numb
 
 async function request<T>(
   path: string,
-): Promise<T> {  const baseUrl = getRawApiBase();
   init?: RequestInit & { timeoutMs?: number; responseMode?: "data" | "body" },
+): Promise<T> {
+  const baseUrl = getRawApiBase();
   if (!baseUrl) throw new ApiError("API not configured", 0);
+  const { timeoutMs, responseMode = "data", ...fetchInit } = init ?? {};
   const callerSignal = fetchInit.signal ?? undefined;
 
   const buildHeaders = (): Record<string, string> => {
@@ -537,7 +538,6 @@ async function request<T>(
 
   const doFetch = async () => {
     return fetchWithPolicy(
-  const { timeoutMs, responseMode = "data", ...fetchInit } = init ?? {};
       `${baseUrl}${path}`,
       {
         ...fetchInit,

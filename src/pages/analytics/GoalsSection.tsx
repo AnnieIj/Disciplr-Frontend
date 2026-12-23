@@ -117,15 +117,13 @@ export function GoalsSection({
                 {rateGoal.error
                   ? rateGoal.error
                   : rateGoalMet
-                    ? '✓ Goal achieved!'
-                    : `${((rateGoal.value ?? 0) - kpis.averageSuccessRate).toFixed(1)}% to go`}
-                  ? t('analytics.goals.achieved')
-                  : t('analytics.goals.toGo', {
-                      value: formatPercent(
-                        (rateGoal.value ?? 90) - kpis.averageSuccessRate,
-                        1,
-                      ),
-                    })}
+                    ? t('analytics.goals.achieved')
+                    : t('analytics.goals.toGo', {
+                        value: formatPercent(
+                          (rateGoal.value ?? 0) - kpis.averageSuccessRate,
+                          1,
+                        ),
+                      })}
               </div>
             </div>
           </div>
@@ -190,14 +188,12 @@ export function GoalsSection({
                 {capitalGoal.error
                   ? capitalGoal.error
                   : capitalGoalMet
-                    ? '✓ Goal achieved!'
-                    : `$${formatUsdc((capitalGoal.value ?? 0) - kpis.totalCapital)} to go`}
-                  ? t('analytics.goals.achieved')
-                  : t('analytics.goals.toGo', {
-                      value: `$${formatUsdc(
-                        (capitalGoal.value ?? 5000) - kpis.totalCapital,
-                      )}`,
-                    })}
+                    ? t('analytics.goals.achieved')
+                    : t('analytics.goals.toGo', {
+                        value: `$${formatUsdc(
+                          (capitalGoal.value ?? 0) - kpis.totalCapital,
+                        )}`,
+                      })}
               </div>
             </div>
           </div>
