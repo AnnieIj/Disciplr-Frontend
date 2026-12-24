@@ -403,6 +403,16 @@ export default function Layout({ children }: LayoutProps) {
               </Text>
             </NavLink>
 
+            <NavLink
+              to="/settings/api-keys"
+              className="header-link"
+              aria-current={location.pathname === "/settings/api-keys" ? "page" : undefined}
+            >
+              <Text role="caption" as="span">
+                API Keys
+              </Text>
+            </NavLink>
+
             <Link
               to="/vaults/create"
               className="header-link header-cta"

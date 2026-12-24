@@ -116,6 +116,13 @@ export default function Docs() {
 
       <h2>{t("docs.api.title")}</h2>
       <p><RichMessage id="docs.api.body" /></p>
+      <p>
+        Need an API key for authenticated endpoints?{" "}
+        <Link to="/settings/api-keys" style={underline}>
+          Manage API keys
+        </Link>
+        .
+      </p>
       <Snippet code={API_SNIPPET} copyLabel="docs.copy.api" />
 
       <h2>{t("docs.runLocally.title")}</h2>

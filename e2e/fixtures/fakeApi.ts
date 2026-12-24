@@ -601,6 +601,84 @@ export class FakeApi {
       });
     }
 
+    // 12. API Keys: GET /api/api-keys, POST /api/api-keys, POST /api/api-keys/:id/rotate, POST /api/api-keys/:id/revoke
+    if (method === 'GET' && path === '/api-keys') {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          apiKeys: [
+            {
+              id: 'key-1',
+              label: 'Analytics Reader',
+              scopes: ['analytics:read'],
+              createdAt: '2026-01-10T10:00:00.000Z',
+              lastUsedAt: '2026-01-12T12:00:00.000Z',
+              status: 'active',
+            },
+          ],
+        }),
+      });
+    }
+
+    if (method === 'POST' && path === '/api-keys') {
+      const body = request.postDataJSON() as { label?: string; scopes?: string[] } | null;
+      return route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          apiKey: {
+            id: 'key-2',
+            label: body?.label ?? 'New Key',
+            scopes: body?.scopes ?? ['analytics:read'],
+            createdAt: new Date().toISOString(),
+            lastUsedAt: null,
+            status: 'active',
+          },
+          secret: 'dsk_live_fake_created_secret_12345',
+        }),
+      });
+    }
+
+    const rotateKeyMatch = path.match(/^\/api-keys\/([^/]+)\/rotate$/);
+    if (method === 'POST' && rotateKeyMatch) {
+      const id = decodeURIComponent(rotateKeyMatch[1]);
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          apiKey: {
+            id,
+            label: 'Analytics Reader',
+            scopes: ['analytics:read'],
+            createdAt: '2026-01-10T10:00:00.000Z',
+            lastUsedAt: new Date().toISOString(),
+            status: 'active',
+          },
+          secret: 'dsk_live_fake_rotated_secret_67890',
+        }),
+      });
+    }
+
+    const revokeKeyMatch = path.match(/^\/api-keys\/([^/]+)\/revoke$/);
+    if (method === 'POST' && revokeKeyMatch) {
+      const id = decodeURIComponent(revokeKeyMatch[1]);
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          apiKey: {
+            id,
+            label: 'Analytics Reader',
+            scopes: ['analytics:read'],
+            createdAt: '2026-01-10T10:00:00.000Z',
+            lastUsedAt: '2026-01-12T12:00:00.000Z',
+            status: 'revoked',
+          },
+        }),
+      });
+    }
+
     // Fallback for any unknown /api endpoint
     return route.fulfill({
       status: 200,

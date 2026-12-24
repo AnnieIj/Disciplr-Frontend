@@ -27,6 +27,7 @@ const Notification = lazy(() => import('./pages/Notification'))
 const NotificationSettings = lazy(() => import('./pages/NotificationSettings'))
 const PrivacySettings = lazy(() => import('./pages/PrivacySettings'))
 const Webhooks = lazy(() => import('./pages/Webhooks'))
+const ApiKeys = lazy(() => import('./pages/ApiKeys'))
 const VaultTransactions = lazy(() => import('./pages/VaultTransactions'))
 const HelpArticle = lazy(() => import('./pages/HelpArticle'))
 
@@ -86,6 +87,7 @@ const PROTECTED_PATHS = [
   '/verifier/queue/:vaultId',
   '/settings/privacy',
   '/settings/webhooks',
+  '/settings/api-keys',
   '/organizations/:orgId/analytics',
 ] as const
 
@@ -212,6 +214,18 @@ export default function App() {
                       <ProtectedRoute routeKey="/settings/webhooks">
                         <LazyRoute>
                           <Webhooks />
+                        </LazyRoute>
+                      </ProtectedRoute>
+                    </RouteErrorBoundary>
+                  }
+                />
+                <Route
+                  path="/settings/api-keys"
+                  element={
+                    <RouteErrorBoundary>
+                      <ProtectedRoute routeKey="/settings/api-keys">
+                        <LazyRoute>
+                          <ApiKeys />
                         </LazyRoute>
                       </ProtectedRoute>
                     </RouteErrorBoundary>

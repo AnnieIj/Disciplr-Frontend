@@ -1637,3 +1637,191 @@ export async function apiGetOrgRisk(
   if (parsed.value.orgId !== orgId) throw invalidResponseError(endpoint, ["Response orgId does not match the requested organization."]);
   return parsed.value;
 }
+
+export const API_SCOPES = ["analytics:read", "vaults:read", "vaults:write"] as const;
+export type ApiScope = (typeof API_SCOPES)[number];
+export type ApiKeyStatus = "active" | "revoked";
+
+export interface ApiKeyRecord {
+  id: string;
+  label: string;
+  scopes: ApiScope[];
+  createdAt: string;
+  lastUsedAt: string | null;
+  status: ApiKeyStatus;
+  prefix?: string;
+}
+
+export interface ApiKeyWithSecret {
+  apiKey: ApiKeyRecord;
+  secret: string;
+}
+
+const API_SCOPE_SET = new Set<string>(API_SCOPES);
+
+function isApiScope(value: unknown): value is ApiScope {
+  return typeof value === "string" && API_SCOPE_SET.has(value);
+}
+
+export function parseApiKeyRecord(raw: unknown): ParseResult<ApiKeyRecord> {
+  if (!isRecord(raw)) {
+    return { ok: false, issues: ["API key record must be an object."] };
+  }
+  const issues: string[] = [];
+  const id = typeof raw.id === "string" && raw.id.trim() ? raw.id : null;
+  if (!id) issues.push("id must be a non-empty string.");
+
+  const label = typeof raw.label === "string" ? raw.label : null;
+  if (label === null) issues.push("label must be a string.");
+
+  if (!Array.isArray(raw.scopes)) {
+    issues.push("scopes must be an array.");
+  }
+  const scopes = Array.isArray(raw.scopes) ? raw.scopes.filter(isApiScope) : [];
+
+  const createdAt = typeof raw.createdAt === "string" && raw.createdAt ? raw.createdAt : null;
+  if (!createdAt) issues.push("createdAt must be a non-empty string.");
+
+  const lastUsedAt =
+    raw.lastUsedAt === null || raw.lastUsedAt === undefined
+      ? null
+      : typeof raw.lastUsedAt === "string"
+        ? raw.lastUsedAt
+        : null;
+
+  let status: ApiKeyStatus = "active";
+  if (raw.status === "revoked" || raw.revokedAt != null || raw.revoked === true) {
+    status = "revoked";
+  } else if (raw.status !== undefined && raw.status !== "active") {
+    issues.push("status must be 'active' or 'revoked'.");
+  }
+
+  if (issues.length > 0 || !id || label === null || !createdAt) {
+    return { ok: false, issues };
+  }
+
+  return {
+    ok: true,
+    value: {
+      id,
+      label,
+      scopes,
+      createdAt,
+      lastUsedAt,
+      status,
+      ...(typeof raw.prefix === "string" ? { prefix: raw.prefix } : {}),
+    },
+  };
+}
+
+export function parseApiKeyList(raw: unknown): ParseResult<ApiKeyRecord[]> {
+  const list = Array.isArray(raw)
+    ? raw
+    : isRecord(raw) && Array.isArray(raw.apiKeys)
+      ? raw.apiKeys
+      : isRecord(raw) && Array.isArray(raw.keys)
+        ? raw.keys
+        : isRecord(raw) && Array.isArray(raw.data)
+          ? raw.data
+          : null;
+
+  if (!list) {
+    return { ok: false, issues: ["API keys response must be an array or contain apiKeys/keys/data array."] };
+  }
+
+  const parsed: ApiKeyRecord[] = [];
+  for (let i = 0; i < list.length; i++) {
+    const item = parseApiKeyRecord(list[i]);
+    if (!item.ok) {
+      return { ok: false, issues: item.issues.map((issue) => `[${i}] ${issue}`) };
+    }
+    parsed.push(item.value);
+  }
+  return { ok: true, value: parsed };
+}
+
+export function parseApiKeyWithSecret(raw: unknown): ParseResult<ApiKeyWithSecret> {
+  if (!isRecord(raw)) {
+    return { ok: false, issues: ["API key secret response must be an object."] };
+  }
+
+  const secret =
+    typeof raw.secret === "string" && raw.secret.length > 0
+      ? raw.secret
+      : typeof raw.plaintextSecret === "string" && raw.plaintextSecret.length > 0
+        ? raw.plaintextSecret
+        : typeof raw.key === "string" && raw.key.length > 0
+          ? raw.key
+          : null;
+
+  if (!secret) {
+    return { ok: false, issues: ["Response must include a non-empty plaintext secret."] };
+  }
+
+  const keyCandidate = isRecord(raw.apiKey) ? raw.apiKey : isRecord(raw.keyRecord) ? raw.keyRecord : raw;
+  const parsedKey = parseApiKeyRecord(keyCandidate);
+  if (!parsedKey.ok) {
+    return { ok: false, issues: parsedKey.issues };
+  }
+
+  return {
+    ok: true,
+    value: {
+      apiKey: parsedKey.value,
+      secret,
+    },
+  };
+}
+
+export async function apiListApiKeys(signal?: AbortSignal): Promise<ApiKeyRecord[]> {
+  if (!isApiEnabled()) throw new ApiError("API not configured", 0);
+  const endpoint = "/api/api-keys";
+  const raw = await request<unknown>(endpoint, { method: "GET", signal, responseMode: "body" });
+  const parsed = parseApiKeyList(raw);
+  if (!parsed.ok) throw invalidResponseError(endpoint, parsed.issues);
+  return parsed.value;
+}
+
+export async function apiCreateApiKey(
+  input: { label: string; scopes: ApiScope[] },
+  signal?: AbortSignal,
+): Promise<ApiKeyWithSecret> {
+  if (!isApiEnabled()) throw new ApiError("API not configured", 0);
+  const endpoint = "/api/api-keys";
+  const raw = await request<unknown>(endpoint, {
+    method: "POST",
+    body: JSON.stringify(input),
+    signal,
+    responseMode: "body",
+  });
+  const parsed = parseApiKeyWithSecret(raw);
+  if (!parsed.ok) throw invalidResponseError(endpoint, parsed.issues);
+  return parsed.value;
+}
+
+export async function apiRotateApiKey(id: string, signal?: AbortSignal): Promise<ApiKeyWithSecret> {
+  if (!isApiEnabled()) throw new ApiError("API not configured", 0);
+  const endpoint = `/api/api-keys/${encodeURIComponent(id)}/rotate`;
+  const raw = await request<unknown>(endpoint, {
+    method: "POST",
+    signal,
+    responseMode: "body",
+  });
+  const parsed = parseApiKeyWithSecret(raw);
+  if (!parsed.ok) throw invalidResponseError(endpoint, parsed.issues);
+  return parsed.value;
+}
+
+export async function apiRevokeApiKey(id: string, signal?: AbortSignal): Promise<ApiKeyRecord> {
+  if (!isApiEnabled()) throw new ApiError("API not configured", 0);
+  const endpoint = `/api/api-keys/${encodeURIComponent(id)}/revoke`;
+  const raw = await request<unknown>(endpoint, {
+    method: "POST",
+    signal,
+    responseMode: "body",
+  });
+  const candidate = isRecord(raw) && isRecord(raw.apiKey) ? raw.apiKey : raw;
+  const parsed = parseApiKeyRecord(candidate);
+  if (!parsed.ok) throw invalidResponseError(endpoint, parsed.issues);
+  return parsed.value;
+}
