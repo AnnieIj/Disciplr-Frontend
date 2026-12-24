@@ -1,3 +1,5 @@
+import { LocaleProvider } from '../../i18n';
+import { es } from '../../i18n/es';
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -463,4 +465,15 @@ describe("MilestoneTracker hostile input boundary", () => {
 
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
+});
+
+
+it('translates milestone state and accessible controls in Spanish', () => {
+  render(<LocaleProvider initialLocale="es" catalogs={{ es }}>
+    <MilestoneTracker milestones={milestones} canManage onManageMilestone={() => {}} />
+  </LocaleProvider>);
+  expect(screen.getByRole('list', { name: 'Progreso de los hitos de la bóveda' })).toBeInTheDocument();
+  expect(screen.getByText('Validado')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Ver evidencia' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Gestionar hito: Beta Launch' })).toBeInTheDocument();
 });

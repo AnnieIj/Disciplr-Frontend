@@ -1,3 +1,4 @@
+import { useLocale, useT, type MessageKey, type TranslateFn } from "../i18n";
 import { Text } from "./Text";
 import { SafeLink } from "./SafeLink";
 import { EmptyState } from "./EmptyState";
@@ -6,6 +7,14 @@ import type { Milestone, MilestoneStatus } from "../types/vault";
 import { analyzeMilestones } from "../utils/vaultState";
 import { formatDateTime } from "../utils/format";
 import "./MilestoneTracker.css";
+
+const ANOMALY_LABELS = {
+  "unknown-status": "vault.detail.anomaly.unknown-status",
+  "missing-id": "vault.detail.anomaly.missing-id",
+  "duplicate-id": "vault.detail.anomaly.duplicate-id",
+  "stale-validated-at": "vault.detail.anomaly.stale-validated-at",
+  "impossible-order": "vault.detail.anomaly.impossible-order"
+} as const;
 
 export interface MilestoneTrackerProps {
   milestones: Milestone[];
@@ -32,36 +41,36 @@ export const MAX_EVIDENCE_URL_LENGTH = 2048;
 
 const MILESTONE_STATUS_CONFIG: Record<
   MilestoneStatus,
-  { label: string; className: string }
+  { label: MessageKey; className: string }
 > = {
-  pending: { label: "Pending", className: "is-pending" },
-  validated: { label: "Validated", className: "is-validated" },
-  failed: { label: "Failed", className: "is-failed" },
+  pending: { label: "vault.detail.pending", className: "is-pending" },
+  validated: { label: "vault.detail.validated", className: "is-validated" },
+  failed: { label: "vault.detail.failed", className: "is-failed" },
 };
 
-const UNKNOWN_STATUS_CONFIG = { label: "Unknown status", className: "is-invalid" };
+const UNKNOWN_STATUS_CONFIG: { label: MessageKey; className: string } = { label: "vault.detail.unknownStatus", className: "is-invalid" };
 
-function formatValidatedAt(iso: string): string {
+function formatValidatedAt(iso: string, t: TranslateFn, locale: string): string {
   const parsed = new Date(iso);
   if (!Number.isFinite(parsed.getTime())) {
     // Hostile/tampered timestamp: never synthesize a date from garbage.
-    return "Unknown";
+    return t("vault.detail.unknown");
   }
-  return formatDateTime(parsed);
+  return formatDateTime(parsed, undefined, locale);
 }
 
-function checkInvariants(milestones: Milestone[]): Error | null {
+function checkInvariants(milestones: Milestone[], t: TranslateFn): Error | null {
   let hasPendingOrFailed = false;
 
   for (const m of milestones) {
     if (m.status === 'validated' && !m.validatedAt) {
-      return new Error(`Milestone '${m.id}' is validated but missing validatedAt timestamp.`);
+      return new Error(t("vault.detail.missingTimestamp", { id: m.id }));
     }
     if (m.status !== 'validated' && (m.validatedAt || m.evidenceUrl)) {
-      return new Error(`Milestone '${m.id}' is ${m.status} but contains validation evidence.`);
+      return new Error(t("vault.detail.unexpectedEvidence", { id: m.id, status: t((MILESTONE_STATUS_CONFIG[m.status] ?? UNKNOWN_STATUS_CONFIG).label).toLowerCase() }));
     }
     if (milestones[0]?.status === 'pending' && hasPendingOrFailed && m.status === 'validated') {
-      return new Error(`Impossible transition: validated milestone '${m.id}' appears after a pending or failed milestone.`);
+      return new Error(t("vault.detail.impossibleTransition", { id: m.id }));
     }
     if (m.status === 'pending' || m.status === 'failed') {
       hasPendingOrFailed = true;
@@ -78,16 +87,18 @@ export function MilestoneTracker({
   canManage,
   onManageMilestone,
 }: MilestoneTrackerProps) {
+  const t = useT();
+  const { locale } = useLocale();
   if (isLoading) {
     return (
       <div className="milestone-tracker-loading" aria-busy="true" aria-live="polite">
         <Loader2 className="milestone-tracker-spinner" aria-hidden="true" size={24} />
-        <Text role="body" as="p">Loading milestones...</Text>
+        <Text role="body" as="p">{t("vault.detail.milestonesLoading")}</Text>
       </div>
     );
   }
 
-  const invariantError = checkInvariants(milestones);
+  const invariantError = checkInvariants(milestones, t);
   const activeError = error || invariantError;
 
   if (activeError) {
@@ -95,9 +106,9 @@ export function MilestoneTracker({
       <div className="milestone-tracker-error" role="alert" aria-live="assertive">
         <EmptyState
           icon={<AlertTriangle size={32} style={{ color: 'var(--danger, red)' }} />}
-          title="Cannot load milestones"
+          title={t("vault.detail.milestonesError")}
           description={activeError.message}
-          action={onRetry ? { label: "Retry", onClick: onRetry } : undefined}
+          action={onRetry ? { label: t("vault.detail.retry"), onClick: onRetry } : undefined}
         />
       </div>
     );
@@ -111,7 +122,7 @@ export function MilestoneTracker({
         className="milestone-tracker-empty"
         aria-live="polite"
       >
-        No milestones have been defined for this vault.
+        {t("vault.detail.milestonesEmpty")}
       </Text>
     );
   }
@@ -124,19 +135,19 @@ export function MilestoneTracker({
         <div
           role="status"
           className="milestone-tracker-anomalies"
-          aria-label="Milestone data inconsistency notice"
+          aria-label={t("vault.detail.milestoneNotice")}
         >
           <Text role="caption" as="p" className="milestone-tracker-anomaly-title">
-            Milestone progress contains inconsistent data:
+            {t("vault.detail.milestoneInconsistent")}
           </Text>
           <ul className="milestone-tracker-anomaly-list">
             {anomalies.map((anomaly) => (
-              <li key={`${anomaly.kind}-${anomaly.index}`}>{anomaly.message}</li>
+              <li key={`${anomaly.kind}-${anomaly.index}`}>{t(ANOMALY_LABELS[anomaly.kind], { index: anomaly.index + (anomaly.kind === "impossible-order" ? 1 : 0), id: milestones[anomaly.index]?.id ?? "" })}</li>
             ))}
           </ul>
         </div>
       )}
-      <ol className="milestone-tracker" aria-label="Vault milestone progress">
+      <ol className="milestone-tracker" aria-label={t("vault.detail.milestoneProgress")} >
         {milestones.map((milestone, index) => {
           const status =
             MILESTONE_STATUS_CONFIG[milestone.status] ?? UNKNOWN_STATUS_CONFIG;
@@ -161,14 +172,14 @@ export function MilestoneTracker({
                   <Text role="body" as="h3" className="milestone-tracker-title">
                     {milestone.title}
                   </Text>
-                  <span className="milestone-tracker-badge">{status.label}</span>
+                  <span className="milestone-tracker-badge">{t(status.label)}</span>
                 </div>
 
                 <Text role="caption" as="p" className="milestone-tracker-copy">
                   {milestone.description}
                 </Text>
                 <Text role="caption" as="p" className="milestone-tracker-copy">
-                  <strong>Criteria:</strong> {milestone.criteria}
+                  <strong>{t("vault.detail.criteria")}</strong> {milestone.criteria}
                 </Text>
 
                 <div className="milestone-tracker-meta">
@@ -178,7 +189,7 @@ export function MilestoneTracker({
                       as="span"
                       className="milestone-tracker-validated-at"
                     >
-                      Validated {formatValidatedAt(validatedAt)}
+                      {t("vault.detail.validatedAt", { date: formatValidatedAt(validatedAt, t, locale) })}
                     </Text>
                   )}
                   {milestone.evidenceUrl && (
@@ -190,7 +201,7 @@ export function MilestoneTracker({
                           : milestone.evidenceUrl
                       }
                     >
-                      View evidence
+                      {t("vault.detail.evidence")}
                     </SafeLink>
                   )}
                 </div>
@@ -200,9 +211,9 @@ export function MilestoneTracker({
                     type="button"
                     className="milestone-tracker-action"
                     onClick={() => onManageMilestone(milestone)}
-                    aria-label={`Manage milestone: ${milestone.title}`}
+                    aria-label={t("vault.detail.manageAria", { title: milestone.title })}
                   >
-                    Manage Milestone
+                    {t("vault.detail.manage")}
                   </button>
                 )}
               </div>

@@ -1,3 +1,4 @@
+import { useLocale, useT, type MessageKey } from "../../i18n";
 import { Link } from "react-router-dom";
 import { Text } from "../Text";
 import type { WalletNetwork } from "../../context/WalletContext";
@@ -8,12 +9,12 @@ import type { Vault } from "../../types/vault";
 import { VaultCard } from "./VaultCard";
 import "./vaultDetail.css";
 
-const TX_LABELS: Record<string, string> = {
-  create: "Vault Created",
-  validate: "Milestone Validated",
-  release: "Funds Released",
-  redirect: "Funds Redirected",
-  unknown: "Unknown Transaction",
+const TX_LABELS: Record<string, MessageKey> = {
+  create: "vault.detail.txCreate",
+  validate: "vault.detail.txValidate",
+  release: "vault.detail.txRelease",
+  redirect: "vault.detail.txRedirect",
+  unknown: "vault.detail.txUnknown",
 };
 
 export interface VaultTransactionsCardProps {
@@ -25,17 +26,19 @@ export function VaultTransactionsCard({
   vault,
   network,
 }: VaultTransactionsCardProps) {
+  const t = useT();
+  const { locale } = useLocale();
   return (
     <VaultCard>
       <div className="vault-tx-header">
         <Text role="caption" as="div" className="vault-tx-header__title">
-          Transaction History
+          {t("vault.detail.transactions")}
         </Text>
         <Link
           to={`/vaults/${vault.id}/transactions`}
           className="vault-tx-header__view-all"
         >
-          View all
+          {t("vault.detail.viewAll")}
         </Link>
       </div>
       <div className="vault-tx-list">
@@ -43,16 +46,16 @@ export function VaultTransactionsCard({
           <div key={tx.id} className="vault-tx-row">
             <div>
               <Text role="caption" as="div" className="vault-tx-row__type">
-                {TX_LABELS[tx.type] ?? tx.type}
+                {t(TX_LABELS[tx.type] ?? TX_LABELS.unknown)}
               </Text>
               <Text role="caption" as="div" className="vault-tx-row__muted">
-                {formatDateTime(tx.timestamp)}
+                {formatDateTime(tx.timestamp, undefined, locale)}
               </Text>
             </div>
             <div className="vault-tx-row__right">
               {tx.amount != null && (
                 <Text role="caption" as="span" className="vault-tx-row__amount">
-                  {formatUsdc(tx.amount)} {vault.currency}
+                  {formatUsdc(tx.amount, { locale })} {vault.currency}
                 </Text>
               )}
               <div className="vault-tx-row__hash-group">
@@ -64,7 +67,7 @@ export function VaultTransactionsCard({
                   onClick={() => {
                     navigator.clipboard.writeText(tx.hash).catch(() => {});
                   }}
-                  title="Copy hash"
+                  title={t("vault.detail.copyHash")}
                   className="vault-tx-row__copy-btn"
                 >
                   ⎘

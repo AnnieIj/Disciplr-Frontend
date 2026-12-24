@@ -1,3 +1,4 @@
+import { useLocale, useT, type TranslateFn } from "../../i18n";
 import { FundReleaseStatus } from "../FundReleaseStatus";
 import { Text } from "../Text";
 import { VaultMetaPanel } from "../VaultMetaPanel";
@@ -13,13 +14,13 @@ import { InfoRow } from "./InfoRow";
 import { VaultCard } from "./VaultCard";
 import "./vaultDetail.css";
 
-function durationLabel(start: string, end: string): string {
+function durationLabel(start: string, end: string, t: TranslateFn): string {
   const days = Math.round(
     (new Date(end).getTime() - new Date(start).getTime()) / 86400000,
   );
-  if (days >= 365) return `${Math.round(days / 365)}y`;
-  if (days >= 30) return `${Math.round(days / 30)}mo`;
-  return `${days}d`;
+  if (days >= 365) return t("vault.detail.durationYears", { count: Math.round(days / 365) });
+  if (days >= 30) return t("vault.detail.durationMonths", { count: Math.round(days / 30) });
+  return t("vault.detail.durationDays", { count: days });
 }
 
 export interface VaultInfoSectionProps {
@@ -28,6 +29,8 @@ export interface VaultInfoSectionProps {
 }
 
 export function VaultInfoSection({ vault, network }: VaultInfoSectionProps) {
+  const t = useT();
+  const { locale } = useLocale();
   const settlement = buildFundReleaseView(vault);
   const settlementAnomalies = detectSettlementAnomalies(vault);
 
@@ -36,18 +39,18 @@ export function VaultInfoSection({ vault, network }: VaultInfoSectionProps) {
       <div className="vault-info-grid">
         <VaultCard>
           <Text role="caption" as="div" className="vault-section-heading">
-            Vault Info
+            {t("vault.detail.info")}
           </Text>
           <div className="vault-info-list">
-            <InfoRow label="Created" value={formatDateTime(vault.createdAt)} />
-            <InfoRow label="Deadline" value={formatDateTime(vault.deadline)} />
+            <InfoRow label={t("vault.detail.created")} value={formatDateTime(vault.createdAt, undefined, locale)} />
+            <InfoRow label={t("common.deadline")} value={formatDateTime(vault.deadline, undefined, locale)} />
             <InfoRow
-              label="Duration"
-              value={durationLabel(vault.createdAt, vault.deadline)}
+              label={t("vault.detail.duration")}
+              value={durationLabel(vault.createdAt, vault.deadline, t)}
             />
             <InfoRow
-              label="Amount"
-              value={`${formatUsdc(vault.amount)} ${vault.currency}`}
+              label={t("common.amount")}
+              value={`${formatUsdc(vault.amount, { locale })} ${vault.currency}`}
             />
           </div>
         </VaultCard>
@@ -67,11 +70,11 @@ export function VaultInfoSection({ vault, network }: VaultInfoSectionProps) {
       {settlementAnomalies.length > 0 && (
         <div
           role="alert"
-          aria-label="Fund release inconsistency notice"
+          aria-label={t("vault.detail.settlementNotice")}
           className="vault-alert vault-alert--spaced-bottom"
         >
           <Text role="caption" as="p" className="vault-alert__title">
-            Fund release data could not be verified:
+            {t("vault.detail.settlementUnverified")}
           </Text>
           <ul className="vault-alert__list">
             {settlementAnomalies.map((anomaly) => (
@@ -80,7 +83,6 @@ export function VaultInfoSection({ vault, network }: VaultInfoSectionProps) {
           </ul>
         </div>
       )}
-
       <FundReleaseStatus {...settlement} network={APP_EXPECTED_NETWORK} />
     </>
   );

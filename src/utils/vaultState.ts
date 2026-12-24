@@ -585,16 +585,25 @@ export interface EvalVaultActionAuthInput {
   mode?: VaultActionMode;
 }
 
+export type VaultActionDenyReason =
+  "wallet-required"
+  | "wallet-invalid"
+  | "offline"
+  | "api-unavailable"
+  | "settled"
+  | "no-pending-milestone"
+  | "unsupported"
+  | "wrong-mainnet"
+  | "wrong-testnet"
+  | "verifier-only"
+  | "creator-only"
+  | "creator-or-verifier";
+
 export interface VaultActionAuth {
   allowed: boolean;
-  reasons: string[];
+  reasons: VaultActionDenyReason[];
 }
 
-const ACTION_LABELS: Record<VaultAction, string> = {
-  validate_milestone: "validate this milestone",
-  extend_deadline: "extend this vault's deadline",
-  cancel_vault: "cancel this vault",
-};
 
 const SETTLED_STATUSES: readonly VaultStatus[] = ["completed", "failed", "cancelled"];
 
@@ -634,39 +643,38 @@ export function evalVaultActionAuth({
   expectedNetwork,
   mode = "offline",
 }: EvalVaultActionAuthInput): VaultActionAuth {
-  const reasons: string[] = [];
-  const label = ACTION_LABELS[action];
+  const reasons: VaultActionDenyReason[] = [];
 
   if (!isNonEmptyString(walletAddress)) {
-    reasons.push("Connect your wallet to authorize this action.");
+    reasons.push("wallet-required");
   } else if (!isPlausibleStellarAddress(walletAddress)) {
-    reasons.push("The connected wallet address is invalid.");
+    reasons.push("wallet-invalid");
   }
 
   if (isApiEnabled()) {
     const connStatus = useConnectivityStore.getState().status;
     if (connStatus === 'offline') {
-      reasons.push("You are currently offline. Reconnect to perform actions.");
+      reasons.push("offline");
     } else if (connStatus === 'api-down') {
-      reasons.push("The Disciplr service is currently unavailable. Actions are disabled.");
+      reasons.push("api-unavailable");
     }
   }
 
   if (isNetworkMismatch(walletNetwork, expectedNetwork)) {
     const expected =
       (expectedNetwork ?? "TESTNET") === "PUBLIC" ? "mainnet" : "testnet";
-    reasons.push(`Your wallet is on the wrong network. Switch to ${expected} first.`);
+    reasons.push(expected === "mainnet" ? "wrong-mainnet" : "wrong-testnet");
   }
 
   if (
     vault.status !== undefined &&
     (SETTLED_STATUSES as readonly string[]).includes(vault.status)
   ) {
-    reasons.push("This vault has already settled and no actions remain.");
+    reasons.push("settled");
   }
 
   if (action === "validate_milestone" && vault.status !== "pending_validation" && vault.status !== "active") {
-    reasons.push("No milestone is currently pending validation.");
+    reasons.push("no-pending-milestone");
   }
 
   const trimmedWallet =
@@ -697,19 +705,19 @@ export function evalVaultActionAuth({
   ) {
     if (allowedRoles.length === 0) {
       reasons.push(
-        `This action is not supported by the current API and cannot be performed.`,
+        "unsupported",
       );
     } else if (allowedRoles.length === 1 && allowedRoles[0] === "verifier") {
       reasons.push(
-        `The connected wallet is not authorized to ${label}. Only the vault's verifier may do this.`,
+        "verifier-only",
       );
     } else if (allowedRoles.length === 1 && allowedRoles[0] === "creator") {
       reasons.push(
-        `The connected wallet is not authorized to ${label}. Only the vault's creator may do this.`,
+        "creator-only",
       );
     } else {
       reasons.push(
-        `The connected wallet is not authorized to ${label}. Only the vault's creator or verifier may do this.`,
+        "creator-or-verifier",
       );
     }
   }
