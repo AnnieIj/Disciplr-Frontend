@@ -31,6 +31,25 @@ describe("Pagination", () => {
     expect(screen.getByRole("button", { name: "Go to page 3" })).toBeEnabled();
   });
 
+  it("uses semantic theme tokens while preserving the current-page style", () => {
+    render(
+      <Pagination
+        pagination={{ currentPage: 100, pageCount: 200, totalItems: 4000 }}
+        onPageChange={vi.fn()}
+      />,
+    );
+
+    const currentPage = screen.getByRole("button", { name: "Go to page 100" });
+    const inactivePage = screen.getByRole("button", { name: "Go to page 99" });
+    const ellipsis = screen.getAllByText("…")[0];
+
+    expect(currentPage.className).toContain("bg-[var(--accent)] text-[var(--bg)]");
+    expect(inactivePage.className).toContain("ring-[var(--border)]");
+    expect(inactivePage.className).toContain("hover:bg-[var(--surface-raised)]");
+    expect(ellipsis.className).toContain("text-[var(--muted)]");
+    expect(inactivePage.className).not.toMatch(/gray-/);
+  });
+
   it("localizes controls in Spanish while preserving the aria label override", () => {
     render(
       <LocaleProvider initialLocale="es" catalogs={{ es }}>
@@ -253,7 +272,11 @@ describe("Pagination jump to page", () => {
     expect(input).toHaveAttribute("type", "number");
     expect(input).toHaveAttribute("min", "1");
     expect(input).toHaveAttribute("max", "200");
-    expect(screen.getByRole("button", { name: "Go" })).toBeInTheDocument();
+    expect(input.className).toContain("ring-[var(--border)]");
+    expect(input.className).toContain("focus-visible:ring-[var(--focus-ring-color)]");
+    const goButton = screen.getByRole("button", { name: "Go" });
+    expect(goButton.className).toContain("ring-[var(--border)]");
+    expect(goButton.className).toContain("hover:bg-[var(--surface-raised)]");
   });
 
   it("jumps straight to a mid-range page that the window cannot reach", () => {

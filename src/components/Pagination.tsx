@@ -87,7 +87,7 @@ export function Pagination({
             page === "ellipsis" ? (
               <span
                 key={`ellipsis-${index}`}
-                className="inline-flex h-9 min-w-9 items-center justify-center rounded px-3 text-sm text-gray-500"
+                className="inline-flex h-9 min-w-9 items-center justify-center rounded px-3 text-sm text-[var(--muted)]"
                 aria-hidden="true"
               >
                 …
@@ -102,7 +102,7 @@ export function Pagination({
                 className={`h-9 min-w-9 rounded px-3 text-sm font-medium ${
                   page === currentPage
                     ? "bg-[var(--accent)] text-[var(--bg)]"
-                    : "bg-[var(--surface)] text-[var(--text)] ring-1 ring-gray-300 hover:bg-gray-100"
+                    : "bg-[var(--surface)] text-[var(--text)] ring-1 ring-[var(--border)] hover:bg-[var(--surface-raised)]"
                 }`}
               >
                 {page}
@@ -150,11 +150,11 @@ export function Pagination({
             }}
             aria-invalid={jumpError ? true : undefined}
             aria-describedby={jumpError ? jumpErrorId : undefined}
-            className="h-9 w-20 rounded bg-[var(--surface)] px-2 text-sm text-[var(--text)] ring-1 ring-gray-300"
+            className="h-9 w-20 rounded bg-[var(--surface)] px-2 text-sm text-[var(--text)] ring-1 ring-[var(--border)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring-color)]"
           />
           <button
             type="submit"
-            className="h-9 rounded bg-[var(--surface)] px-3 text-sm font-medium text-[var(--text)] ring-1 ring-gray-300 hover:bg-gray-100"
+            className="h-9 rounded bg-[var(--surface)] px-3 text-sm font-medium text-[var(--text)] ring-1 ring-[var(--border)] hover:bg-[var(--surface-raised)]"
           >
             {t("pagination.go")}
           </button>
