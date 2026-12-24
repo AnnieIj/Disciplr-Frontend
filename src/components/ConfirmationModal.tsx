@@ -208,7 +208,7 @@ export function ConfirmationModal({
               <div className="flex flex-col gap-2">
                 <label htmlFor="modal-notes">
                   <Text role="body" as="span" className="font-semibold text-[var(--muted)] text-sm">
-                    {t('common.verificationNotes)} {decision === 'reject' && <span className="text-[var(--danger)]">*</span>}
+                    {t('common.verificationNotes')} {decision === 'reject' && <span className="text-[var(--danger)]">*</span>}
                   </Text>
                 </label>
                 <textarea

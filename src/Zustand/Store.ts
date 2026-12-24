@@ -489,7 +489,6 @@ export const useVerifierStore = create<VerifierStoreType>((set, get) => {
       },
     }));
   };
-        return outcomes.find((outcome) => outcome.info)?.info;
 
   const scheduleDecision = (
     ids: string[],
