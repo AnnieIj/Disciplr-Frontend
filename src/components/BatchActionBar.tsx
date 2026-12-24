@@ -94,7 +94,7 @@ export function BatchActionBar({
       ? `Submitting ${progress.done}/${progress.total}`
       : null;
 
-  const submitLabel = progressLabel ?? (isSubmitting ? 'Processing…' : 'Approve Selected');
+  const submitLabel = progressLabel ?? (isSubmitting ? t('verifier.batch.processing') : t('verifier.batch.approve'));
 
   return (
     <>
@@ -107,7 +107,7 @@ export function BatchActionBar({
       >
         <div className="flex flex-col gap-0.5">
           <Text role="body" as="span" className="text-sm" style={{ color: 'var(--muted)' }}>
-            {selectedCount} selected
+            {t('verifier.batch.selected', { count: selectedCount })}
           </Text>
           {summary && (
             <Text
@@ -133,7 +133,7 @@ export function BatchActionBar({
           <button
             onClick={() => openBatch('approve')}
             disabled={actionsDisabled}
-            aria-label="Approve Selected"
+            aria-label={t('verifier.batch.approve')}
             className="px-4 py-2 text-sm font-bold rounded transition disabled:opacity-40 disabled:cursor-not-allowed"
             style={{ background: 'var(--success)', color: 'var(--success-fg)' }}
           >

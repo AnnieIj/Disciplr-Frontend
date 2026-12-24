@@ -48,16 +48,16 @@ export function VaultTransactionsCard({
             <div key={tx.id} className="vault-tx-row">
               <div>
                 <Text role="caption" as="div" className="vault-tx-row__type">
-                  {TX_LABELS[tx.type] ?? tx.type}
+                  {TX_LABELS[tx.type] ? t(TX_LABELS[tx.type]) : tx.type}
                 </Text>
                 <Text role="caption" as="div" className="vault-tx-row__muted">
-                  {formatDateTime(tx.timestamp)}
+                  {formatDateTime(tx.timestamp, undefined, locale)}
                 </Text>
               </div>
               <div className="vault-tx-row__right">
                 {tx.amount != null && (
                   <Text role="caption" as="span" className="vault-tx-row__amount">
-                    {formatUsdc(tx.amount)} {vault.currency}
+                    {formatUsdc(tx.amount, { locale })} {vault.currency}
                   </Text>
                 )}
                 <div className="vault-tx-row__hash-group">
@@ -69,7 +69,7 @@ export function VaultTransactionsCard({
                     onClick={() => {
                       navigator.clipboard.writeText(tx.hash).catch(() => {});
                     }}
-                    title="Copy hash"
+                    title={t("vault.detail.copyHash")}
                     className="vault-tx-row__copy-btn"
                   >
                     ⎘
