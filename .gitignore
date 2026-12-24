@@ -12,6 +12,7 @@ playwright-report/
 .opencode
 .vercel
 .env*
+!.env.example
 
 design-system/coverage/
 
