@@ -23,13 +23,21 @@ test.describe('Verifier batch approval journey', () => {
 
     // Select two pending tasks from the queue. The queue is API-backed: the
     // fake API seeds one vault (verified by the demo account) with two
-    // pending milestones, so rows are addressed by milestone title.
+    // pending milestones, each with a unique accessible checkbox name.
+    const vaultName = 'Seed Active Vault';
     const taskOneName = 'Initial Alpha Milestone';
     const taskTwoName = 'Final Beta Milestone';
-    const rowFor = (title: string) => page.getByRole('row').filter({ hasText: title });
+    const taskOneCheckbox = page.getByRole('checkbox', {
+      name: `Select ${vaultName} – ${taskOneName}`,
+    });
+    const taskTwoCheckbox = page.getByRole('checkbox', {
+      name: `Select ${vaultName} – ${taskTwoName}`,
+    });
 
-    await rowFor(taskOneName).getByRole('checkbox').check();
-    await rowFor(taskTwoName).getByRole('checkbox').check();
+    await expect(taskOneCheckbox).toBeVisible();
+    await expect(taskTwoCheckbox).toBeVisible();
+    await taskOneCheckbox.check();
+    await taskTwoCheckbox.check();
 
     const batchBar = page.getByRole('region', { name: 'Batch actions' });
     await expect(batchBar).toContainText(en['verifier.batch.selected'].split('|')[1].replace('{count}', '2'));
@@ -49,8 +57,8 @@ test.describe('Verifier batch approval journey', () => {
     // Queue count decrements from N to N-2 and both tasks leave the queue
     const expectedCount = initialCount - 2;
     await expect(pendingGroup).toContainText(String(expectedCount));
-    await expect(rowFor(taskOneName)).toHaveCount(0);
-    await expect(rowFor(taskTwoName)).toHaveCount(0);
+    await expect(taskOneCheckbox).toHaveCount(0);
+    await expect(taskTwoCheckbox).toHaveCount(0);
 
     // Navigate to history and verify both approved tasks appear
     await page.getByRole('button', { name: /view history/i }).click();

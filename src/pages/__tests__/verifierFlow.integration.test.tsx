@@ -427,8 +427,8 @@ describe('Verifier Flow — API-backed queue', () => {
     );
 
     expect(await screen.findByText('API Vault One')).toBeInTheDocument();
-    fireEvent.click(screen.getByLabelText('Select API Vault One'));
-    fireEvent.click(screen.getByLabelText('Select API Vault Two'));
+    fireEvent.click(screen.getByLabelText(/Select API Vault One/));
+    fireEvent.click(screen.getByLabelText(/Select API Vault Two/));
     fireEvent.click(screen.getByRole('button', { name: /Approve Selected/i }));
     fireEvent.click(screen.getByRole('button', { name: /Confirm Approve/i }));
 
@@ -443,7 +443,7 @@ describe('Verifier Flow — API-backed queue', () => {
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('vault-2:m-2');
     expect(alert).toHaveTextContent('Conflict on second task');
-    expect(screen.getByLabelText('Select API Vault Two')).toBeChecked();
+    expect(screen.getByLabelText(/Select API Vault Two/)).toBeChecked();
   });
 
   it('sends a single POST for rapid confirm clicks on one task', async () => {
