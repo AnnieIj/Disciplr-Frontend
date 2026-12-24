@@ -3,15 +3,22 @@ import type { Notification } from "@/components/Notification/exampleNotification
 import { initialPending, initialHistory } from "../fixtures/validations";
 import {
   isApiEnabled,
+  apiSubmitBulkVerifications,
+  type BulkVerificationItem,
+  MAX_BATCH_SIZE,
   type SubmitValidationInput,
   type ValidationDecision,
 } from "../services/api";
 import {
   getMilestoneApprovalStatus,
+  invalidateValidationHistoryCache,
   listPendingValidations,
+  listValidationHistory,
   submitMilestoneApproval,
   submitValidation,
 } from "../services/vaultService";
+import { chunk } from "../utils/chunk";
+import { MAX_BATCH_NOTES_LENGTH } from "../utils/batchNotes";
 import { createSingleFlightRunner, type SingleFlightRunner } from "../utils/singleFlight";
 import { logger } from "../utils/logger";
 import { useToastStore } from "./toastStore";
@@ -189,8 +196,10 @@ type VerifierStoreType = {
   validationHistory: ValidationTask[];
   /** Decisions inside their undo window, keyed by decision id. */
   pendingDecisions: Record<string, PendingDecision>;
-  approveValidation: (id: string, notes?: string) => Promise<void>;
-  rejectValidation: (id: string, notes?: string) => Promise<void>;
+  /** Bulk submission progress: null when idle, {done, total} during a chunked run. */
+  bulkProgress: { done: number; total: number } | null;
+  approveValidation: (id: string, notes?: string) => void | Promise<void | string>;
+  rejectValidation: (id: string, notes?: string) => void | Promise<void | string>;
   batchApprove: (ids: string[], notes?: string) => Promise<ValidationDecisionOutcome[]>;
   batchReject: (ids: string[], notes?: string) => Promise<ValidationDecisionOutcome[]>;
   scheduleDecision: (
@@ -206,7 +215,6 @@ type VerifierStoreType = {
   queueError: string | null;
   historyStatus: HistoryStatus;
   historyError: string | null;
-  approveValidation: (id: string, notes?: string) => void | Promise<void | string>;
   loadQueue: (options?: QueueLoadOptions) => Promise<void>;
   loadHistory: (options?: QueueLoadOptions) => Promise<void>;
 };
@@ -416,27 +424,13 @@ export const useVerifierStore = create<VerifierStoreType>((set, get) => {
       return;
     }
 
-    const outcomes = await Promise.all(
-      entry.tasks.map(async (task): Promise<ValidationDecisionOutcome> => {
-        try {
-          const result = await getSubmissionRunner(task.id).run({
-            id: task.id,
-            vaultId: task.vaultId ?? task.id,
-            milestoneId: task.milestoneId ?? task.id,
-            decision: entry.decision,
-            notes: entry.notes,
-            verifier: task.assignedVerifier,
-          });
-          return {
-            id: task.id,
-            ok: true,
-            ...(result?.alreadyApproved ? { info: ALREADY_APPROVED_MESSAGE } : {}),
-          };
-        } catch (error) {
-          return { id: task.id, ok: false, error: errorMessage(error) };
-        }
-      }),
-    );
+    // Single-item decisions keep the existing per-item endpoint so their
+    // behaviour (single-flight dedup, threshold routing, alreadyApproved) is
+    // unchanged.  Multi-item batches go through the bulk endpoint, chunked at
+    // MAX_BATCH_SIZE and submitted sequentially.
+    const outcomes = await (entry.tasks.length === 1
+      ? submitSingle(entry)
+      : submitBulk(entry));
 
     const failedIds = new Set(
       outcomes.filter((outcome) => !outcome.ok).map((outcome) => outcome.id),
@@ -447,9 +441,106 @@ export const useVerifierStore = create<VerifierStoreType>((set, get) => {
         message: `Could not submit ${failedIds.size} decision${failedIds.size === 1 ? '' : 's'} - returned to the queue.`,
         variant: 'error',
       });
+    } else if (outcomes.length > 0) {
+      // A successful submission changes server-side history: invalidate the
+      // cached page so the next history load refetches.
+      invalidateValidationHistoryCache(getSession().address ?? undefined);
     }
     entry.resolve(outcomes);
   };
+
+  /** Per-item path for single decisions (preserves single-flight and threshold routing). */
+  async function submitSingle(entry: PendingEntry): Promise<ValidationDecisionOutcome[]> {
+    const task = entry.tasks[0];
+    try {
+      const result = await getSubmissionRunner(task.id).run({
+        id: task.id,
+        vaultId: task.vaultId ?? task.id,
+        milestoneId: task.milestoneId ?? task.id,
+        decision: entry.decision,
+        notes: entry.notes,
+        verifier: task.assignedVerifier,
+      });
+      return [
+        {
+          id: task.id,
+          ok: true,
+          ...(result?.alreadyApproved ? { info: ALREADY_APPROVED_MESSAGE } : {}),
+        },
+      ];
+    } catch (error) {
+      return [{ id: task.id, ok: false, error: errorMessage(error) }];
+    }
+  }
+
+  /** Bulk path for ≥ 2 tasks: chunks, submits sequentially, maps per-item results. */
+  async function submitBulk(entry: PendingEntry): Promise<ValidationDecisionOutcome[]> {
+    // Trim notes to the max length before sending.
+    const trimmedNotes =
+      entry.notes && entry.notes.length > MAX_BATCH_NOTES_LENGTH
+        ? entry.notes.slice(0, MAX_BATCH_NOTES_LENGTH)
+        : entry.notes;
+
+    const chunks = chunk(entry.tasks, MAX_BATCH_SIZE);
+    const totalChunks = chunks.length;
+    set({ bulkProgress: { done: 0, total: totalChunks } });
+
+    const allOutcomes: ValidationDecisionOutcome[] = [];
+
+    for (let i = 0; i < chunks.length; i++) {
+      const chunkTasks = chunks[i];
+      const items: BulkVerificationItem[] = chunkTasks.map((task) => ({
+        vaultId: task.vaultId ?? task.id,
+        milestoneId: task.milestoneId ?? task.id,
+        decision: entry.decision,
+        ...(trimmedNotes ? { notes: trimmedNotes } : {}),
+        ...(task.assignedVerifier ? { verifier: task.assignedVerifier } : {}),
+      }));
+
+      let chunkResults: ValidationDecisionOutcome[];
+      try {
+        const bulkResults = await apiSubmitBulkVerifications(items);
+
+        // Map bulk response back to task-id-keyed outcomes.
+        // Items missing from the response are treated as failures.
+        const byMilestoneId = new Map(
+          bulkResults.map((r) => [r.milestoneId, r]),
+        );
+        chunkResults = chunkTasks.map((task) => {
+          const milestoneId = task.milestoneId ?? task.id;
+          const r = byMilestoneId.get(milestoneId);
+          if (!r) {
+            // Log only counts — never task IDs.
+            logger.warn('[submitBulk] No result for milestone in bulk response', {
+              chunkIndex: i,
+              totalItems: chunkTasks.length,
+            });
+            return { id: task.id, ok: false, error: 'No result returned for this item.' };
+          }
+          return { id: task.id, ok: r.ok, ...(r.error ? { error: r.error } : {}) };
+        });
+      } catch (error) {
+        // Network / API error for this whole chunk: mark every item failed.
+        logger.warn('[submitBulk] Chunk failed', {
+          chunkIndex: i,
+          totalChunks,
+          status: error instanceof Error ? error.message : 'unknown',
+        });
+        const errMsg = errorMessage(error);
+        chunkResults = chunkTasks.map((task) => ({
+          id: task.id,
+          ok: false,
+          error: errMsg,
+        }));
+      }
+
+      allOutcomes.push(...chunkResults);
+      set({ bulkProgress: { done: i + 1, total: totalChunks } });
+    }
+
+    set({ bulkProgress: null });
+    return allOutcomes;
+  }
 
   const cancelEntry = (entry: PendingEntry, reason: string) => {
     if (entry.settled) return;
@@ -560,6 +651,7 @@ export const useVerifierStore = create<VerifierStoreType>((set, get) => {
           failed.error ?? `Unable to ${decision === 'approve' ? 'approve' : 'reject'} ${id}.`,
         );
       }
+      return outcomes.find((outcome) => outcome.info)?.info;
     });
 
   // A wallet switch must never submit a decision made under the old wallet:
@@ -583,6 +675,7 @@ export const useVerifierStore = create<VerifierStoreType>((set, get) => {
   return {
     ...getInitialVerifierQueueState(),
     pendingDecisions: {},
+    bulkProgress: null,
     // In API mode the fixture history must never render, not even before the
     // first load resolves. Offline fixture mode keeps it.
     validationHistory: isApiEnabled() ? [] : initialHistory,

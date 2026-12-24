@@ -6,7 +6,9 @@ import PendingValidations from '../PendingValidations';
 import {
   getInitialVerifierQueueState,
   useVerifierStore,
+  type ValidationDecisionOutcome,
   type ValidationTask,
+  __setDecisionUndoMsForTests,
 } from '../../Zustand/Store';
 import { initialPending } from '../../fixtures/validations';
 import { parsePendingQuery } from '../../utils/pendingQuery';
@@ -77,16 +79,20 @@ describe('PendingValidations URL-synced view', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.unstubAllEnvs();
+    __setDecisionUndoMsForTests(0);
     useVerifierStore.setState({
       pendingValidations: [...mockTasks],
       validationHistory: [],
       queueStatus: 'ready',
       queueError: null,
+      pendingDecisions: {},
+      bulkProgress: null,
     });
   });
 
   afterEach(() => {
     vi.unstubAllEnvs();
+    __setDecisionUndoMsForTests(null);
   });
 
   it('restores exact view from URL search parameters on initial load', () => {
@@ -417,6 +423,63 @@ describe('PendingValidations URL-synced view', () => {
       const alert = await screen.findByRole('alert');
       expect(alert).toBeInTheDocument();
       expect(screen.getByText('Alpha Fund')).toBeInTheDocument();
+    });
+  });
+
+  describe('Batch submission summary', () => {
+    type BatchFn = (
+      ids: string[],
+      notes?: string,
+    ) => Promise<ValidationDecisionOutcome[]>;
+
+    const approveAll = (notes = 'Batch approved.') => {
+      fireEvent.click(screen.getByRole('checkbox', { name: /Select all validations/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Approve Selected/i }));
+      const dialog = screen.getByRole('dialog');
+      fireEvent.change(screen.getByLabelText(/Verification Notes/i), {
+        target: { value: notes },
+      });
+      fireEvent.click(within(dialog).getByRole('button', { name: /Confirm Approve/i }));
+    };
+
+    it('shows "N approved, M failed" and keeps only the failing rows selected', async () => {
+      const outcomes: ValidationDecisionOutcome[] = [
+        { id: 'v-1', ok: true },
+        { id: 'v-2', ok: true },
+        { id: 'v-3', ok: false, error: 'HTTP 409 Conflict' },
+      ];
+      const batchFn = (async () => outcomes) as unknown as BatchFn;
+      useVerifierStore.setState({ batchApprove: batchFn, batchReject: batchFn });
+
+      renderPage('/verifier/queue');
+      approveAll();
+
+      await waitFor(() => {
+        expect(screen.getByTestId('batch-summary')).toHaveTextContent('2 approved, 1 failed');
+      });
+
+      // The failed row is re-selected; succeeded rows are deselected.
+      await waitFor(() => {
+        expect(screen.getByLabelText(/Select Gamma Capital/i)).toBeChecked();
+      });
+      expect(screen.getByLabelText(/Select Alpha Fund/i)).not.toBeChecked();
+      expect(screen.getByLabelText(/Select Beta Vault/i)).not.toBeChecked();
+      // Bar still shows exactly the failed row as selected.
+      expect(screen.getByText('1 selected')).toBeInTheDocument();
+    });
+
+    it('shows a success-only summary when every item is approved', async () => {
+      const batchFn = (async () =>
+        mockTasks.map((t) => ({ id: t.id, ok: true }))) as unknown as BatchFn;
+      useVerifierStore.setState({ batchApprove: batchFn, batchReject: batchFn });
+
+      renderPage('/verifier/queue');
+      approveAll();
+
+      await waitFor(() => {
+        expect(screen.getByTestId('batch-summary')).toHaveTextContent('3 approved');
+      });
+      expect(screen.getByText('0 selected')).toBeInTheDocument();
     });
   });
 });

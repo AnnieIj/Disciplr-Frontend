@@ -119,6 +119,10 @@ export class FakeApi {
   private nextVaultIndex = 1;
   private failureQueue: QueuedFailure[] = [];
   private responseDelayMs = 0;
+  /** True while a POST /verifications/bulk request is being processed. */
+  private bulkInFlight = false;
+  /** Number of bulk verification requests served (for e2e assertions). */
+  private bulkCallCount = 0;
 
   constructor(initialVaults: ApiVault[] = [createDefaultSeedVault()]) {
     this.reset(initialVaults);
@@ -154,6 +158,8 @@ export class FakeApi {
     this.nextVaultIndex = 1;
     this.failureQueue = [];
     this.responseDelayMs = 0;
+    this.bulkInFlight = false;
+    this.bulkCallCount = 0;
 
     for (const v of initialVaults) {
       this.seedVault(v);
@@ -192,6 +198,11 @@ export class FakeApi {
   public getVault(id: string): ApiVault | undefined {
     const v = this.vaults.get(id);
     return v ? JSON.parse(JSON.stringify(v)) : undefined;
+  }
+
+  /** Number of POST /verifications/bulk requests served since reset. */
+  public getBulkCallCount(): number {
+    return this.bulkCallCount;
   }
 
   public async handleRoute(route: Route, request: Request) {
@@ -676,6 +687,75 @@ export class FakeApi {
             status: 'revoked',
           },
         }),
+      });
+    }
+
+    // 12. POST /verifications/bulk (bulk approve/reject of milestones)
+    if (method === 'POST' && (path === '/verifications/bulk' || path === '/verifications/bulk/')) {
+      const body = request.postDataJSON() as {
+        items?: Array<{ vaultId: string; milestoneId: string; decision: 'approve' | 'reject' }>;
+      };
+      const items = Array.isArray(body.items) ? body.items : [];
+
+      // Backend contract: reject batches above MAX_BATCH_SIZE and reject a
+      // concurrent bulk call from the same verifier.
+      if (items.length > 100) {
+        return route.fulfill({
+          status: 400,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: 'Bulk batch exceeds the maximum size of 100 items.' }),
+        });
+      }
+      if (this.bulkInFlight) {
+        return route.fulfill({
+          status: 400,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: 'A bulk verification request is already in progress.' }),
+        });
+      }
+
+      this.bulkInFlight = true;
+      this.bulkCallCount += 1;
+      const results = items.map((item) => {
+        const vault = this.vaults.get(decodeURIComponent(item.vaultId));
+        if (!vault) {
+          return { milestoneId: item.milestoneId, ok: false, error: 'Vault not found' };
+        }
+        const milestone = vault.milestones.find(
+          (m) => m.id === decodeURIComponent(item.milestoneId),
+        );
+        if (!milestone) {
+          return { milestoneId: item.milestoneId, ok: false, error: 'Milestone not found' };
+        }
+
+        const nowIso = new Date().toISOString();
+        if (item.decision === 'reject') {
+          vault.status = 'failed';
+          vault.updatedAt = nowIso;
+        } else {
+          milestone.status = 'completed';
+          vault.updatedAt = nowIso;
+          const validateTx: ApiActivity = {
+            id: `tx-bulk-${Date.now()}-${Math.floor(Math.random() * 100000)}`,
+            type: 'validate',
+            vaultId: vault.id,
+            amount: milestone.amount,
+            status: 'confirmed',
+            hash: `0xbulk${milestone.id.replace(/[^a-zA-Z0-9]/g, '')}000000000000000000`,
+            memo: `Bulk validated milestone: ${milestone.title}`,
+            createdAt: nowIso,
+          };
+          this.transactions.push(validateTx);
+          vault.activity = vault.activity ? [...vault.activity, validateTx] : [validateTx];
+        }
+        return { milestoneId: item.milestoneId, ok: true };
+      });
+      this.bulkInFlight = false;
+
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ data: results }),
       });
     }
 

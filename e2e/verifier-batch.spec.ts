@@ -4,6 +4,7 @@ import { test, expect, connectDemoAccount } from './fixtures/test';
 test.describe('Verifier batch approval journey', () => {
   test('selects two tasks, approves with notes, confirms, and verifies queue & history', async ({
     page,
+    fakeApi,
   }) => {
     await connectDemoAccount(page);
 
@@ -59,6 +60,11 @@ test.describe('Verifier batch approval journey', () => {
     await expect(pendingGroup).toContainText(String(expectedCount));
     await expect(taskOneCheckbox).toHaveCount(0);
     await expect(taskTwoCheckbox).toHaveCount(0);
+
+    // Two selected tasks are submitted through the bulk endpoint as one chunk.
+    await expect
+      .poll(() => fakeApi.getBulkCallCount(), { timeout: 20_000 })
+      .toBe(1);
 
     // Navigate to history and verify both approved tasks appear
     await page.getByRole('button', { name: /view history/i }).click();

@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest'
 import ErrorBoundary from '../ErrorBoundary'
 import { LocaleProvider } from '../../i18n'
+import { es } from '../../i18n/es'
 import {
   resetErrorReportSink,
   resetErrorReporterForTests,
@@ -322,7 +323,7 @@ describe('ErrorBoundary', () => {
 
     it('renders Spanish fallback text when wrapped in LocaleProvider with initialLocale="es"', () => {
       render(
-        <LocaleProvider initialLocale="es">
+        <LocaleProvider initialLocale="es" catalogs={{ es }}>
           <ErrorBoundary>
             <BrokenChild />
           </ErrorBoundary>

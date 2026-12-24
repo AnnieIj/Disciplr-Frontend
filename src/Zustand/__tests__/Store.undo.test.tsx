@@ -1,15 +1,40 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 
-const { mockSubmitValidation, mockListPendingValidations } = vi.hoisted(() => ({
+const {
+  mockSubmitValidation,
+  mockListPendingValidations,
+  mockSubmitBulkVerifications,
+  mockGetMilestoneApprovalStatus,
+  mockSubmitMilestoneApproval,
+  mockInvalidateValidationHistoryCache,
+  mockListValidationHistory,
+} = vi.hoisted(() => ({
   mockSubmitValidation: vi.fn(),
   mockListPendingValidations: vi.fn(),
+  mockSubmitBulkVerifications: vi.fn(),
+  mockGetMilestoneApprovalStatus: vi.fn(),
+  mockSubmitMilestoneApproval: vi.fn(),
+  mockInvalidateValidationHistoryCache: vi.fn(),
+  mockListValidationHistory: vi.fn(),
 }));
 
 vi.mock("../../services/vaultService", () => ({
   submitValidation: mockSubmitValidation,
   listPendingValidations: mockListPendingValidations,
+  invalidateValidationHistoryCache: mockInvalidateValidationHistoryCache,
+  listValidationHistory: mockListValidationHistory,
+  getMilestoneApprovalStatus: mockGetMilestoneApprovalStatus,
+  submitMilestoneApproval: mockSubmitMilestoneApproval,
 }));
+
+vi.mock("../../services/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../services/api")>();
+  return {
+    ...actual,
+    apiSubmitBulkVerifications: mockSubmitBulkVerifications,
+  };
+});
 
 import {
   DECISION_UNDO_MS,
@@ -42,6 +67,23 @@ describe("verifier decisions — 5-second undo window (#1809)", () => {
     mockSubmitValidation.mockResolvedValue(undefined);
     mockListPendingValidations.mockReset();
     mockListPendingValidations.mockResolvedValue([]);
+    mockSubmitBulkVerifications.mockReset();
+    mockSubmitBulkVerifications.mockImplementation(
+      (items: { milestoneId: string }[]) =>
+        Promise.resolve(items.map((item) => ({ milestoneId: item.milestoneId, ok: true }))),
+    );
+    mockGetMilestoneApprovalStatus.mockReset();
+    mockGetMilestoneApprovalStatus.mockResolvedValue({
+      approvedCount: 0,
+      approvalThreshold: 1,
+      isApproved: false,
+      approvals: [],
+    });
+    mockSubmitMilestoneApproval.mockReset();
+    mockSubmitMilestoneApproval.mockResolvedValue({ alreadyApproved: false });
+    mockInvalidateValidationHistoryCache.mockReset();
+    mockListValidationHistory.mockReset();
+    mockListValidationHistory.mockResolvedValue([]);
     __resetSessionForTests();
     __resetToastStoreForTests();
     useVerifierStore.setState({
@@ -68,13 +110,21 @@ describe("verifier decisions — 5-second undo window (#1809)", () => {
     // Optimistic: tasks already left the queue, but nothing was submitted.
     expect(useVerifierStore.getState().pendingValidations.map((t) => t.id)).toEqual(["c"]);
     expect(Object.values(useVerifierStore.getState().pendingDecisions)).toHaveLength(1);
+    // A two-item batch routes through the bulk endpoint as one chunk; the
+    // per-item endpoint is never used.
+    expect(mockSubmitBulkVerifications).not.toHaveBeenCalled();
     expect(mockSubmitValidation).not.toHaveBeenCalled();
 
     await vi.advanceTimersByTimeAsync(DECISION_UNDO_MS - 1);
-    expect(mockSubmitValidation).not.toHaveBeenCalled();
+    expect(mockSubmitBulkVerifications).not.toHaveBeenCalled();
 
     await vi.advanceTimersByTimeAsync(1);
-    expect(mockSubmitValidation).toHaveBeenCalledTimes(2);
+    expect(mockSubmitBulkVerifications).toHaveBeenCalledTimes(1);
+    const [bulkItems] = mockSubmitBulkVerifications.mock.calls[0] as [
+      { milestoneId: string; decision: string }[],
+    ];
+    expect(bulkItems).toHaveLength(2);
+    expect(mockSubmitValidation).not.toHaveBeenCalled();
     await expect(outcomesPromise).resolves.toEqual([
       { id: "a", ok: true },
       { id: "b", ok: true },
@@ -112,6 +162,7 @@ describe("verifier decisions — 5-second undo window (#1809)", () => {
 
     await vi.advanceTimersByTimeAsync(DECISION_UNDO_MS * 2);
     expect(mockSubmitValidation).not.toHaveBeenCalled();
+    expect(mockSubmitBulkVerifications).not.toHaveBeenCalled();
     await expect(outcomesPromise).resolves.toEqual([
       { id: "a", ok: false, error: "Undone", cancelled: true },
       { id: "b", ok: false, error: "Undone", cancelled: true },

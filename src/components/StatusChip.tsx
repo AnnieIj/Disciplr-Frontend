@@ -116,7 +116,7 @@ export const StatusChip: React.FC<StatusChipProps> = ({
   className = "",
 }) => {
   const t = useT();
-  const isKnown = status !== "" && isKnownStatus(status);
+  const isKnown = isKnownStatus(status);
 
   if (!isKnown) {
     logger.warn(`Unrecognized status encountered in StatusChip: "${String(status)}"`);

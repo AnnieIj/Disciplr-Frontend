@@ -1102,6 +1102,94 @@ export async function apiSubmitValidation(input: SubmitValidationInput): Promise
   });
 }
 
+/** Maximum number of items allowed in a single bulk verification call. */
+export const MAX_BATCH_SIZE = 100;
+
+/** How long to wait (ms) before retrying a 400 "bulk already in progress" response. */
+export const BULK_RETRY_DELAY_MS = 1_500;
+
+export interface BulkVerificationItem {
+  vaultId: string;
+  milestoneId: string;
+  decision: ValidationDecision;
+  notes?: string;
+  verifier?: string;
+}
+
+export interface BulkVerificationItemResult {
+  milestoneId: string;
+  ok: boolean;
+  error?: string;
+}
+
+/** Parsed per-item result from the backend bulk response. */
+export function parseBulkVerificationResult(
+  raw: unknown,
+): BulkVerificationItemResult | null {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.milestoneId !== "string" || !r.milestoneId) return null;
+  return {
+    milestoneId: r.milestoneId,
+    ok: r.ok === true,
+    error: typeof r.error === "string" && r.error ? r.error : undefined,
+  };
+}
+
+/**
+ * POST /verifications/bulk with a single chunk (≤ MAX_BATCH_SIZE items).
+ *
+ * On a 400 "bulk already in progress" response, waits BULK_RETRY_DELAY_MS
+ * then retries once. Any other error propagates immediately.
+ *
+ * Returns per-item results keyed by milestoneId. Items missing from the
+ * response are treated as failures.
+ */
+export async function apiSubmitBulkVerifications(
+  items: BulkVerificationItem[],
+  sleep: (ms: number) => Promise<void> = (ms) =>
+    new Promise((resolve) => setTimeout(resolve, ms)),
+): Promise<BulkVerificationItemResult[]> {
+  if (!isApiEnabled()) throw new ApiError("API not configured", 0);
+  if (items.length === 0) return [];
+  if (items.length > MAX_BATCH_SIZE) {
+    throw new RangeError(
+      `Bulk verification chunk exceeds MAX_BATCH_SIZE (${MAX_BATCH_SIZE}). Got ${items.length}.`,
+    );
+  }
+
+  const doPost = () =>
+    request<unknown>("/verifications/bulk", {
+      method: "POST",
+      body: JSON.stringify({ items }),
+    });
+
+  let rawResult: unknown;
+  try {
+    rawResult = await doPost();
+  } catch (err) {
+    // Backend returns 400 when a concurrent bulk call is already in flight
+    // from the same verifier. Retry once after a brief delay.
+    if (err instanceof ApiError && err.status === 400) {
+      await sleep(BULK_RETRY_DELAY_MS);
+      rawResult = await doPost(); // propagates if it fails again
+    } else {
+      throw err;
+    }
+  }
+
+  // Normalise the response — backend may wrap in { data: [...] }.
+  const rawItems: unknown[] = Array.isArray(rawResult)
+    ? rawResult
+    : Array.isArray((rawResult as Record<string, unknown> | null)?.["data"])
+      ? ((rawResult as Record<string, unknown>)["data"] as unknown[])
+      : [];
+
+  return rawItems
+    .map(parseBulkVerificationResult)
+    .filter((r): r is BulkVerificationItemResult => r !== null);
+}
+
 export interface ListActivityOptions {
   vaultId?: string;
 }

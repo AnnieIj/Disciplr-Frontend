@@ -195,7 +195,7 @@ export default function ValidationDetail() {
               className="px-3 py-1.5 rounded text-sm font-medium transition cursor-pointer"
               style={{
                 background: 'var(--danger, #ef4444)',
-                color: 'white',
+                color: 'var(--danger-fg)',
                 border: 'none',
               }}
             >
@@ -623,8 +623,8 @@ export default function ValidationDetail() {
                 aria-disabled={!gateOpen || isSubmitting || approveLocked}
                 className="w-full py-3 font-bold rounded transition disabled:opacity-50 disabled:cursor-not-allowed"
                 style={{
-                  color: gateOpen ? 'var(--success-fg)' : 'var(--muted)',
                   background: gateOpen && !approveLocked ? 'var(--success)' : 'var(--muted)',
+                  color: gateOpen ? 'var(--success-fg)' : 'var(--surface-raised)',
                   cursor: gateOpen && !isSubmitting && !approveLocked ? 'pointer' : 'not-allowed',
                   opacity: gateOpen && !isSubmitting && !approveLocked ? 1 : 0.5,
                 }}

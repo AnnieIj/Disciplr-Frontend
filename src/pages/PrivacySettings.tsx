@@ -131,7 +131,7 @@ export default function PrivacySettings() {
             style={{ width: '100%', maxWidth: 360, padding: '0.6rem 0.75rem', borderRadius: 8, border: '1px solid var(--border, #ccc)' }}
           />
         </label>
-        <button type="button" onClick={onDelete} disabled={!canDelete} className="btn-danger" style={{ background: 'var(--danger, #d14343)', color: '#fff', border: 'none', padding: '0.7rem 1rem', borderRadius: 8, opacity: canDelete ? 1 : 0.6 }}>
+        <button type="button" onClick={onDelete} disabled={!canDelete} className="btn-danger" style={{ background: 'var(--danger, #d14343)', color: 'var(--danger-fg)', border: 'none', padding: '0.7rem 1rem', borderRadius: 8, opacity: canDelete ? 1 : 0.6 }}>
           {deleting ? t('privacy.delete.loading') : t('privacy.delete.action')}
         </button>
       </section>

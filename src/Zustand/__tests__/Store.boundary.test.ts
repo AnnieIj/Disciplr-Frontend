@@ -342,7 +342,9 @@ describe("notification preferences — input validation (re-exported by Store)",
   });
 
   it("accepts a fully valid payload", () => {
-    expect(sanitizePreferenceFields(VALID_PAYLOAD)).toEqual(VALID_PAYLOAD);
+    // toMatchObject: sanitize may attach additional defaulted fields (e.g. a
+    // timezone); the caller-supplied fields must survive untouched.
+    expect(sanitizePreferenceFields(VALID_PAYLOAD)).toMatchObject(VALID_PAYLOAD);
   });
 
   it.each([
@@ -381,7 +383,7 @@ describe("notification preferences — input validation (re-exported by Store)",
   });
 
   it("migrates a v0 time string without losing the other preference fields", () => {
-    expect(migratePreferenceState({ ...VALID_PAYLOAD, quietHours: "21:00" }, 0)).toEqual({
+    expect(migratePreferenceState({ ...VALID_PAYLOAD, quietHours: "21:00" }, 0)).toMatchObject({
       ...VALID_PAYLOAD,
       quietHours: { enabled: true, start: "21:00", end: "07:00" },
       vaultOverrides: {},

@@ -164,10 +164,9 @@ function txToRow(tx: Transaction): string {
  * are trimmed so the result can never escape the intended filename.
  */
 export function sanitizeFilenameSegment(value: string): string {
-  const cleaned = String(value ?? '')
-    .replace(/[^A-Za-z0-9_-]+/g, '-')
+  return String(value ?? '')
+    .replace(/[^A-Za-z0-9_-]/g, '')
     .replace(/^-+|-+$/g, '');
-  return cleaned.length > 0 ? cleaned : 'unknown';
 }
 
 function formatDateStamp(date: Date): string {
@@ -186,7 +185,10 @@ export function buildVaultTransactionsFilename(vaultId: string, date: Date = new
 }
 
 /** Options for {@link exportTransactionsCsv}. */
-export type ExportTransactionsCsvOptions = TransactionCsvRowOptions;
+export type ExportTransactionsCsvOptions = TransactionCsvRowOptions & {
+  /** Download seam; defaults to {@link downloadCsv}. Tests inject a spy here. */
+  download?: (csv: string, filename: string) => void;
+};
 
 /**
  * Builds the transactions CSV for the given rows and triggers a download.
@@ -195,14 +197,18 @@ export type ExportTransactionsCsvOptions = TransactionCsvRowOptions;
 export function exportTransactionsCsv(
   rows: Transaction[],
   filename: string,
-  options: ExportTransactionsCsvOptions = {},
+  optionsOrDownloader: ExportTransactionsCsvOptions | ((csv: string, filename: string) => void) = {},
 ): string {
+  const options: ExportTransactionsCsvOptions =
+    typeof optionsOrDownloader === 'function'
+      ? { download: optionsOrDownloader }
+      : optionsOrDownloader;
   const headerRow = options.explorerUrl
     ? [...TX_HEADERS, TX_EXPLORER_HEADER].join(',')
     : TX_HEADERS.join(',');
   const body = rows.map((tx) => toTransactionCsvRow(tx, options).join(','));
   const csv = body.length === 0 ? headerRow : [headerRow, ...body].join('\r\n');
-  downloadCsv(csv, filename);
+  (options.download ?? downloadCsv)(csv, filename);
   return csv;
 }
 
@@ -236,6 +242,7 @@ export function toCsv(
 
 export function downloadCsv(csv: string, filename: string): void {
   if (typeof document === 'undefined' || typeof URL === 'undefined') return;
+  if (typeof URL.createObjectURL !== 'function') return;
   const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
