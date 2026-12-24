@@ -5,6 +5,8 @@ const mocks = vi.hoisted(() => ({
   listAllActivity: vi.fn(),
   listVaults: vi.fn(),
   setNotification: vi.fn(),
+  setPagination: vi.fn(),
+  setIsLoadingMore: vi.fn(),
   buildNotifications: vi.fn(),
 }));
 
@@ -19,9 +21,34 @@ vi.mock("../../services/vaultService", () => ({
 
 vi.mock("../../Zustand/Store", () => ({
   useNotification: (selector: (state: unknown) => unknown) =>
-    selector({ notification: [], setNotification: mocks.setNotification }),
+    selector({
+      notification: [],
+      setNotification: mocks.setNotification,
+      setPagination: mocks.setPagination,
+      setIsLoadingMore: mocks.setIsLoadingMore,
+    }),
   useNotificationPreferences: (selector: (state: unknown) => unknown) =>
     selector({ vaultOverrides: {} }),
+}));
+
+vi.mock("../../services/connectivity", () => {
+  const store = { getState: () => ({ status: "online" }) };
+  const useConnectivityStore = (selector: (state: { status: string }) => unknown) =>
+    selector(store.getState());
+  (useConnectivityStore as unknown as typeof store).getState = store.getState;
+  return { useConnectivityStore };
+});
+
+vi.mock("../useOnRecovered", () => ({
+  useOnRecovered: vi.fn(),
+}));
+
+vi.mock("../../utils/crossTab", () => ({
+  createCrossTabChannel: () => ({
+    subscribe: () => () => {},
+    publish: vi.fn(),
+    close: vi.fn(),
+  }),
 }));
 
 vi.mock("../../components/Notification/exampleNotification/example", () => ({
