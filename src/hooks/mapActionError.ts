@@ -13,6 +13,10 @@ export function mapActionErrorKey(err: unknown): MessageKey {
       return "vault.detail.submitForbidden";
     }
     if (err.status === 409) {
+      const code = `${err.serverError ?? ""} ${err.message}`.toLowerCase();
+      if (code.includes("already_cancelled") || code.includes("already cancelled")) {
+        return "vault.detail.submitAlreadyCancelled";
+      }
       return "vault.detail.submitSettled";
     }
   }

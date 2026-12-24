@@ -35,6 +35,8 @@ import {
   isValidCurrency,
 } from '../vaultState';
 
+import type { Vault } from '../../types/vault';
+
 import {
   ACCOUNT_A,
   ACCOUNT_B,
@@ -284,5 +286,59 @@ describe('evalVaultActionAuth reason codes', () => {
     expect(evaluate({ vault: { ...vault, status: 'completed' } })).toEqual({
       allowed: false, reasons: ['settled', 'no-pending-milestone'],
     });
+  });
+});
+
+// ── evalVaultActionAuth: creator cancellation (#1778) ────────────────────────
+
+const CREATOR = ACCOUNT_A;
+const VERIFIER = ACCOUNT_B;
+
+function makeVault(overrides: Partial<Vault> = {}): Vault {
+  return {
+    id: 'vault-1778',
+    name: 'Cancellation Vault',
+    status: 'active',
+    amount: 100,
+    currency: 'USDC',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    deadline: '2026-12-31T00:00:00.000Z',
+    creatorAddress: CREATOR,
+    verifierAddress: VERIFIER,
+    successAddress: CREATOR,
+    failureAddress: VERIFIER,
+    contractAddress: CONTRACT_ADDRESS,
+    milestones: [],
+    transactions: [],
+    ...overrides,
+  };
+}
+
+describe('evalVaultActionAuth cancel_vault (issue #1778)', () => {
+  const input = (walletAddress: string, mode: 'api' | 'offline' = 'api') => ({
+    action: 'cancel_vault' as const,
+    vault: makeVault(),
+    walletAddress,
+    walletNetwork: 'TESTNET' as const,
+    expectedNetwork: 'TESTNET' as const,
+    mode,
+  });
+
+  it('allows the creator to cancel in API mode', () => {
+    const result = evalVaultActionAuth(input(CREATOR));
+
+    expect(result.allowed).toBe(true);
+    expect(result.reasons).toEqual([]);
+  });
+
+  it('denies the verifier cancelling in API mode', () => {
+    const result = evalVaultActionAuth(input(VERIFIER));
+
+    expect(result.allowed).toBe(false);
+    expect(result.reasons.join(' ')).toMatch(/creator/i);
+  });
+
+  it('keeps the offline demo rules for cancel', () => {
+    expect(evalVaultActionAuth(input(CREATOR, 'offline')).allowed).toBe(true);
   });
 });

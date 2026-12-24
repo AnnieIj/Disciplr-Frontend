@@ -1018,6 +1018,8 @@ export const es: PartialMessageCatalog = {
   "vault.detail.releasedBody": "Los USDC se liberaron al destino de éxito.",
   "vault.detail.redirectedTitle": "Fondos redirigidos",
   "vault.detail.redirectedBody": "Los USDC se redirigieron al destino de fallo.",
+  "vault.detail.returnedTitle": "Fondos devueltos",
+  "vault.detail.returnedBody": "La bóveda se canceló y los USDC se devolvieron al creador.",
   "vault.detail.pendingTitle": "Liquidación pendiente",
   "vault.detail.pendingBody": "Los USDC permanecen bloqueados hasta que termine la validación o la liquidación al vencer el plazo.",
   "vault.detail.unavailable": "No disponible",
@@ -1057,7 +1059,7 @@ export const es: PartialMessageCatalog = {
   "vault.detail.confirmExtend": "Ampliar",
   "vault.detail.validateMessage": "¿Seguro que quieres validar el hito actual? Esto iniciará una transacción en la cadena para avanzar la bóveda. Esta acción no se puede deshacer.",
   "vault.detail.extendMessage": "¿Seguro que quieres ampliar el plazo de la bóveda? Todas las partes pertinentes deben confirmar el nuevo plazo antes de que entre en vigor.",
-  "vault.detail.cancelMessage": "¿Seguro que quieres cancelar esta bóveda? Los fondos se redirigirán a la dirección de destino de fallo. Esta acción no se puede deshacer.",
+  "vault.detail.cancelMessage": "¿Seguro que quieres cancelar esta bóveda? Los fondos bloqueados se te devolverán como creador de la bóveda. Esta acción no se puede deshacer.",
   "vault.detail.durationYears": "{count}a",
   "vault.detail.durationMonths": "{count}mes",
   "vault.detail.durationDays": "{count}d",
@@ -1074,4 +1076,5 @@ export const es: PartialMessageCatalog = {
   "vault.detail.submitOffline": "Parece que no tienes conexión. Comprueba tu conexión e inténtalo de nuevo.",
   "vault.detail.submitForbidden": "Solo el verificador de la bóveda puede hacerlo.",
   "vault.detail.submitSettled": "Esta bóveda ya está liquidada o inactiva.",
+  "vault.detail.submitAlreadyCancelled": "Esta bóveda ya se ha cancelado.",
 };

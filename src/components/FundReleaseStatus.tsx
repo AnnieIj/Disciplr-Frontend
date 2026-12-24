@@ -1,5 +1,5 @@
 import { useLocale, useT, type MessageKey, type TranslateFn } from "../i18n";
-import { AlertTriangle, CheckCircle2, Clock3 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Clock3, RotateCcw } from 'lucide-react';
 import { useWallet } from '../context/WalletContext';
 import type { WalletNetwork } from '../context/WalletContext';
 import { Text } from './Text';
@@ -14,7 +14,7 @@ import {
 import { formatDateTime, formatUsdc } from '../utils/format';
 import './FundReleaseStatus.css';
 
-export type FundReleaseOutcome = 'released' | 'redirected' | 'pending';
+export type FundReleaseOutcome = 'released' | 'redirected' | 'returned' | 'pending';
 
 export interface SettlementTransaction {
   hash?: string;
@@ -86,6 +86,11 @@ const OUTCOME_COPY = {
     title: "vault.detail.redirectedTitle",
     description: "vault.detail.redirectedBody",
     icon: AlertTriangle,
+  },
+  returned: {
+    title: "vault.detail.returnedTitle",
+    description: "vault.detail.returnedBody",
+    icon: RotateCcw,
   },
   pending: {
     title: "vault.detail.pendingTitle",

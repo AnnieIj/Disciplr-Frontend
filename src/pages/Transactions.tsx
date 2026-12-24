@@ -41,6 +41,7 @@ const LABEL: Record<VaultActivityRecord["type"], string> = {
   validate: "Milestone validated",
   release: "Funds released",
   redirect: "Funds redirected",
+  cancel: "Vault cancelled",
   unknown: "Unknown activity",
 };
 

@@ -34,6 +34,7 @@ export interface ApiVault {
   updatedAt: string;
   milestones: ApiMilestone[];
   activity?: ApiActivity[];
+  cancelledAt?: string;
 }
 
 export const DEMO_ADDRESS = 'GBVAQKGA5P4TIZSZJBS5AW3XNJOTYG6I3Y5CLIGCBBUZDHMVF7YE7XCQ';
@@ -516,9 +517,53 @@ export class FakeApi {
       });
     }
 
+    // 4b. POST /vaults/:id/cancel (creator cancellation - funds return to the creator)
+    const cancelMatch = path.match(/^\/vaults\/([^/]+)\/cancel$/);
+    if (method === 'POST' && cancelMatch) {
+      const [, vaultId] = cancelMatch;
+      const vault = this.vaults.get(decodeURIComponent(vaultId));
+      if (!vault) {
+        return route.fulfill({
+          status: 404,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: 'Vault not found' }),
+        });
+      }
+      if (vault.status === 'cancelled') {
+        return route.fulfill({
+          status: 409,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: 'already_cancelled' }),
+        });
+      }
+
+      const nowIso = new Date().toISOString();
+      vault.status = 'cancelled';
+      vault.cancelledAt = nowIso;
+      vault.updatedAt = nowIso;
+
+      const refundTx: ApiActivity = {
+        id: `tx-cancel-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        type: 'redirect',
+        vaultId: vault.id,
+        amount: vault.amount,
+        status: 'confirmed',
+        hash: `0xcancel${vault.id.replace(/[^a-zA-Z0-9]/g, '')}0000000000000`,
+        memo: `Funds returned to creator for vault: ${vault.name}`,
+        createdAt: nowIso,
+      };
+      this.transactions.push(refundTx);
+      vault.activity = vault.activity ? [...vault.activity, refundTx] : [refundTx];
+
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ data: vault }),
+      });
+    }
+
     // 5. GET /vaults/:id
-    const singleVaultMatch = path.match(/^\/vaults\/([^/]+)$/);
-    if (method === 'GET' && singleVaultMatch) {
+    const singleVaultMatch = path.match(/^\/vaults\/([^/]+)$/);    if (method === 'GET' && singleVaultMatch) {
       const [, vaultId] = singleVaultMatch;
       const vault = this.vaults.get(decodeURIComponent(vaultId));
       if (!vault) {

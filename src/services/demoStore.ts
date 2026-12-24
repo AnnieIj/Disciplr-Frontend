@@ -397,6 +397,65 @@ export function demoFailVault(
 }
 
 /**
+ * Cancels a demo vault on behalf of its creator.
+ * State transition: status becomes `cancelled` (not `failed`), the locked
+ * amount is recorded as returned to the creator, and a `cancel` activity is
+ * appended to the explorer feed.
+ */
+export function demoCancelVault(
+  vaultId: string,
+  actor: string,
+  baseVault?: Vault,
+): Vault {
+  const store = getDemoStore();
+  const vault = store.vaults[vaultId] || (baseVault?.id === vaultId ? baseVault : undefined);
+  if (!vault) {
+    throw new Error("Vault not found.");
+  }
+
+  if (vault.status !== "active" && vault.status !== "pending_validation") {
+    throw new Error("Vault is not active.");
+  }
+
+  const now = new Date().toISOString();
+  const refundTx: VaultTransaction = {
+    id: `tx_${vault.id}_cancel`,
+    type: "redirect",
+    hash: `demohashcancel${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+    timestamp: now,
+    amount: vault.amount,
+  };
+
+  const activityRecord: VaultActivityRecord = {
+    id: refundTx.id,
+    type: "cancel",
+    vault: vault.name,
+    amount: vault.amount,
+    fee: 0.00001,
+    block: 1_000_000 + Math.floor(Date.now() / 5000) % 1_000_000,
+    hash: refundTx.hash,
+    status: "confirmed",
+    from: actor,
+    to: vault.creatorAddress,
+    timestamp: new Date(now),
+    memo: "Vault cancelled - funds returned to creator",
+  };
+
+  const updatedVault: Vault = {
+    ...vault,
+    status: "cancelled",
+    cancelledAt: now,
+    transactions: [...vault.transactions, refundTx],
+  };
+
+  store.vaults[vaultId] = updatedVault;
+  store.activity.unshift(activityRecord);
+  saveDemoStore(store);
+
+  return updatedVault;
+}
+
+/**
  * Merges demo overlay vaults over live reads.
  * Overlay vaults take precedence over any live vault with the same ID,
  * and newly created demo vaults are prepended.

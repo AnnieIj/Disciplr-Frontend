@@ -1017,6 +1017,8 @@ export const en = {
   "vault.detail.releasedBody": "USDC was released to the success destination.",
   "vault.detail.redirectedTitle": "Funds redirected",
   "vault.detail.redirectedBody": "USDC was redirected to the failure destination.",
+  "vault.detail.returnedTitle": "Funds returned",
+  "vault.detail.returnedBody": "The vault was cancelled and USDC was returned to the creator.",
   "vault.detail.pendingTitle": "Settlement pending",
   "vault.detail.pendingBody": "USDC remains locked until validation or deadline settlement completes.",
   "vault.detail.unavailable": "Unavailable",
@@ -1056,7 +1058,7 @@ export const en = {
   "vault.detail.confirmExtend": "Extend",
   "vault.detail.validateMessage": "Are you sure you want to validate the current milestone? This will trigger an on-chain transaction to advance the vault. This action cannot be undone.",
   "vault.detail.extendMessage": "Are you sure you want to extend the vault deadline? The new deadline must be confirmed by all relevant parties before taking effect.",
-  "vault.detail.cancelMessage": "Are you sure you want to cancel this vault? Funds will be redirected to the failure destination address. This action cannot be undone.",
+  "vault.detail.cancelMessage": "Are you sure you want to cancel this vault? Any locked funds are returned to you as the vault creator. This action cannot be undone.",
   "vault.detail.durationYears": "{count}y",
   "vault.detail.durationMonths": "{count}mo",
   "vault.detail.durationDays": "{count}d",
@@ -1073,4 +1075,5 @@ export const en = {
   "vault.detail.submitOffline": "You appear to be offline. Please check your connection and try again.",
   "vault.detail.submitForbidden": "Only the vault's verifier can do this.",
   "vault.detail.submitSettled": "This vault is already settled or inactive.",
+  "vault.detail.submitAlreadyCancelled": "This vault has already been cancelled.",
 } as const;

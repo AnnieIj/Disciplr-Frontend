@@ -193,7 +193,7 @@ test.describe('Disciplr End-to-End Journeys', () => {
     await expect(table.getByRole('row', { name: /Funds released/i })).toContainText('Milestone Completion Vault');
   });
 
-  test('Journey 4: Cancel flow → Failed and redirect event in Transactions', async ({
+  test('Journey 4: Creator cancel flow → Cancelled and refund event in Transactions', async ({
     page,
     fakeApi,
   }) => {
@@ -250,18 +250,18 @@ test.describe('Disciplr End-to-End Journeys', () => {
     await modal.getByRole('button', { name: 'Cancel Vault' }).click();
     await expect(modal).not.toBeVisible();
 
-    // Vault status transitions to Failed
-    await expect(page.getByLabel('Failed').first()).toBeVisible();
+    // Creator cancellation marks the vault Cancelled (not Failed).
+    await expect(page.getByLabel('Cancelled').first()).toBeVisible();
 
     // Navigate to Transactions page
     await page.getByRole('link', { name: /transactions/i }).first().click();
     await expect(page).toHaveURL(/\/transactions/);
 
-    // Verify redirect event in Transactions table
+    // Verify the cancellation event in the Transactions table
     const table = page.getByRole('table');
     await expect(table).toBeVisible();
-    await expect(table.getByRole('cell', { name: 'Funds redirected' })).toBeVisible();
-    await expect(table.getByRole('row', { name: /Funds redirected/i })).toContainText('Cancellation Target Vault');
+    await expect(table.getByRole('cell', { name: 'Vault cancelled' })).toBeVisible();
+    await expect(table.getByRole('row', { name: /Vault cancelled/i })).toContainText('Cancellation Target Vault');
   });
 
   test('Journey 5: Deep link to a non-existent vault → not-found view', async ({

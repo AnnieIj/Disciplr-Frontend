@@ -211,7 +211,7 @@ export function isApiActivity(raw: unknown): raw is ApiActivity {
 export interface ApiVault {
   id: string; name?: string; creator: string; amount: string; status: string; startDate: string; endDate: string;
   verifier: string; successDestination: string; failureDestination: string; createdAt: string; updatedAt: string;
-  milestones: ApiMilestone[]; activity?: ApiActivity[];
+  milestones: ApiMilestone[]; activity?: ApiActivity[]; cancelledAt?: string;
 }
 
 export function parseApiVault(raw: unknown): ParseResult<ApiVault> {
@@ -298,6 +298,7 @@ export function parseApiVault(raw: unknown): ParseResult<ApiVault> {
       updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : "",
       milestones,
       ...(activity !== undefined ? { activity } : {}),
+      ...(typeof raw.cancelledAt === "string" ? { cancelledAt: raw.cancelledAt } : {}),
     },
   };
 }
@@ -811,6 +812,7 @@ export function toVault(v: ApiVault): Vault {
     contractAddress: v.creator, // settlement is simulated by the API; no per-vault contract yet
     milestones,
     transactions: (Array.isArray(v.activity) ? v.activity : []).map(toTx),
+    ...(v.cancelledAt ? { cancelledAt: v.cancelledAt } : {}),
   };
 }
 
@@ -965,6 +967,18 @@ export async function apiFailVault(vault: Vault, actor: string): Promise<void> {
   await request(`/vaults/${encodeURIComponent(vault.id)}/fail`, {
     method: "POST",
     body: JSON.stringify({ verifier: actor }),
+  });
+}
+
+/**
+ * Creator-initiated cancellation (distinct from a verifier failing the vault):
+ * the backend returns locked funds to the creator instead of the failure
+ * destination.
+ */
+export async function apiCancelVault(vaultId: string): Promise<void> {
+  if (!isApiEnabled()) throw new ApiError("API not configured", 0);
+  await request(`/vaults/${encodeURIComponent(vaultId)}/cancel`, {
+    method: "POST",
   });
 }
 

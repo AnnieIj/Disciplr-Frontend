@@ -32,7 +32,7 @@ import {
   apiGetVault,
   apiCreateVault,
   apiValidateNextMilestone,
-  apiFailVault,
+  apiCancelVault,
   apiListPendingValidations,
   apiListValidationHistory,
   apiGetApprovalStatus,
@@ -56,7 +56,7 @@ import {
   getDemoStore,
   demoCreateVault,
   demoValidateMilestone,
-  demoFailVault,
+  demoCancelVault,
   mergeDemoVaults,
   mergeDemoActivity,
   isDemoId,
@@ -172,7 +172,7 @@ export type { Vault, VaultTransaction };
 // data that is specific to the VaultTransactions explorer view.
 export interface VaultActivityRecord {
   id: string;
-  type: "create" | "validate" | "release" | "redirect" | "unknown";
+  type: "create" | "validate" | "release" | "redirect" | "cancel" | "unknown";
   vaultId?: string;
   vault: string;
   amount: number;
@@ -591,7 +591,7 @@ const submitVaultActionRunner = createSingleFlightRunner(
         return;
       }
       if (action === "cancel_vault") {
-        demoFailVault(vaultId, actingAddress, baseVault);
+        demoCancelVault(vaultId, actingAddress, baseVault);
         return;
       }
       throw new Error("Extending a deadline is not supported by the demo sandbox.");
@@ -609,7 +609,7 @@ const submitVaultActionRunner = createSingleFlightRunner(
         return;
       }
       if (action === "cancel_vault") {
-        await apiFailVault(vault, actingAddress);
+        await apiCancelVault(vaultId);
         invalidateVaultCaches(vaultId);
         return;
       }

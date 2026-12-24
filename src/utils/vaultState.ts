@@ -501,7 +501,7 @@ export function detectSettlementAnomalies(vault: Vault): string[] {
 // ── Fund-release view building ────────────────────────────────────────────────
 
 export interface FundReleaseViewState {
-  outcome: "released" | "redirected" | "pending";
+  outcome: "released" | "redirected" | "returned" | "pending";
   destinationAddress?: string;
   amount: number;
   currency: string;
@@ -527,10 +527,22 @@ export function buildFundReleaseView(vault: Vault): FundReleaseViewState {
     };
   }
 
-  if (vault.status === "failed" || vault.status === "cancelled") {
+  if (vault.status === "failed") {
     return {
       outcome: "redirected",
       destinationAddress: vault.failureAddress,
+      amount: redirectTx?.amount ?? vault.amount,
+      currency: vault.currency,
+      transaction: redirectTx,
+    };
+  }
+
+  if (vault.status === "cancelled") {
+    // A creator cancellation returns locked funds to the creator; only a
+    // verifier failure redirects them to the failure destination.
+    return {
+      outcome: "returned",
+      destinationAddress: vault.creatorAddress,
       amount: redirectTx?.amount ?? vault.amount,
       currency: vault.currency,
       transaction: redirectTx,
@@ -564,9 +576,10 @@ export function isVaultAction(value: unknown): value is VaultAction {
 }
 
 /** Which vault action is permitted for which vault role, per execution mode.
- *  API mode mirrors the server's authorization (verifier-only for validate
- *  and cancel). Offline fixture mode keeps the legacy creator-or-verifier
- *  rules so local demos continue to work. */
+ *  API mode mirrors the server's authorization: the verifier may validate a
+ *  milestone and the creator may cancel the vault (`POST /vaults/:id/cancel`).
+ *  Offline fixture mode keeps the legacy creator-or-verifier rules so local
+ *  demos continue to work. */
 export type VaultActionMode = "api" | "offline";
 
 /** Current execution mode: "api" when VITE_API is configured, else offline fixtures. */
@@ -607,8 +620,9 @@ export interface VaultActionAuth {
 
 const SETTLED_STATUSES: readonly VaultStatus[] = ["completed", "failed", "cancelled"];
 
-/** Data-driven role rules. API mode matches the server, which authorises
- *  validate/fail (cancel) by the stored verifier only. Offline mode retains
+/** Data-driven role rules. API mode matches the server: the verifier
+ *  validates milestones, and cancellation is a creator action
+ *  (`POST /vaults/:id/cancel` is creator/admin only). Offline mode retains
  *  the historical creator-or-verifier behaviour for fixture demos. */
 export const VAULT_ACTION_ROLES: Record<
   VaultActionMode,
@@ -617,7 +631,7 @@ export const VAULT_ACTION_ROLES: Record<
   api: {
     validate_milestone: ["verifier"],
     extend_deadline: [],
-    cancel_vault: ["verifier"],
+    cancel_vault: ["creator"],
   },
   offline: {
     validate_milestone: ["creator", "verifier"],
