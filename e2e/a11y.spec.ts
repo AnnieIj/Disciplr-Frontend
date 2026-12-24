@@ -10,6 +10,7 @@ const PROTECTED_PATTERNS = new Set<string>([
   '/vaults/create',
   '/verifier/queue',
   '/verifier/queue/:vaultId',
+  '/settings/webhooks',
 ])
 
 const CONCRETE_PARAMS: Record<string, string> = {

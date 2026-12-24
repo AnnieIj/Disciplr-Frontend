@@ -392,6 +392,7 @@ export const es: PartialMessageCatalog = {
 
   // Privacy
   'nav.privacy': 'Privacidad',
+  'nav.webhooks': 'Webhooks',
   'privacy.title': 'Privacidad y datos',
   'privacy.subtitle': 'Descarga tus datos o elimina tu cuenta de Disciplr.',
   'privacy.download.title': 'Descargar mis datos',

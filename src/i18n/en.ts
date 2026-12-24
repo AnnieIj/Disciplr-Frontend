@@ -391,6 +391,7 @@ export const en = {
 
   // Privacy
   'nav.privacy': 'Privacy',
+  'nav.webhooks': 'Webhooks',
   'privacy.title': 'Privacy & data',
   'privacy.subtitle': 'Download your data or delete your Disciplr account.',
   'privacy.download.title': 'Download my data',

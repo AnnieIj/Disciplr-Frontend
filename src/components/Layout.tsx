@@ -393,6 +393,16 @@ export default function Layout({ children }: LayoutProps) {
               </Text>
             </NavLink>
 
+            <NavLink
+              to="/settings/webhooks"
+              className="header-link"
+              aria-current={location.pathname === "/settings/webhooks" ? "page" : undefined}
+            >
+              <Text role="caption" as="span">
+                {t("nav.webhooks")}
+              </Text>
+            </NavLink>
+
             <Link
               to="/vaults/create"
               className="header-link header-cta"

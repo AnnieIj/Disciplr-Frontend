@@ -21,6 +21,7 @@ export const ROUTE_TITLES = [
   { path: '/notifications', title: 'Notifications' },
   { path: '/notifications/settings', title: 'Notification Settings' },
   { path: '/settings/privacy', title: 'Privacy & Data' },
+  { path: '/settings/webhooks', title: 'Webhooks' },
   { path: '/__visual__/crash', title: 'Visual Test Error' },
   { path: '*', title: 'Not found' },
 ] as const

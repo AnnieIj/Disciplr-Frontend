@@ -136,6 +136,9 @@ export default function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
           <NavLink to="/settings/privacy" className="mobile-drawer-link" onClick={handleClose}>
             Privacy & Data
           </NavLink>
+          <NavLink to="/settings/webhooks" className="mobile-drawer-link" onClick={handleClose}>
+            Webhooks
+          </NavLink>
           {isDemo && (
             <button
               type="button"
