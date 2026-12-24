@@ -1,3 +1,4 @@
+import { en } from '../src/i18n/en';
 import { test, expect, connectDemoAccount } from './fixtures/test';
 
 test.describe('Verifier batch approval journey', () => {
@@ -31,7 +32,7 @@ test.describe('Verifier batch approval journey', () => {
     await rowFor(taskTwoName).getByRole('checkbox').check();
 
     const batchBar = page.getByRole('region', { name: 'Batch actions' });
-    await expect(batchBar).toContainText('2 selected');
+    await expect(batchBar).toContainText(en['verifier.batch.selected'].split('|')[1].replace('{count}', '2'));
 
     // Open batch approval confirmation modal
     await batchBar.getByRole('button', { name: /approve selected/i }).click();

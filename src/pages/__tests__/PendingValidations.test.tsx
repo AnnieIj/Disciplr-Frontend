@@ -1,3 +1,4 @@
+import { translate } from '../../i18n/translate';
 import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { MemoryRouter, useLocation } from 'react-router-dom';
@@ -204,22 +205,22 @@ describe('PendingValidations URL-synced view', () => {
     const alphaCheckbox = screen.getByLabelText(/select alpha fund/i);
     fireEvent.click(alphaCheckbox);
     expect(alphaCheckbox).toBeChecked();
-    expect(screen.getByText('1 selected')).toBeInTheDocument();
+    expect(screen.getByText(translate('en', 'verifier.batch.selected', { count: 1 }))).toBeInTheDocument();
 
     // Type in search -> selection must reset
     const searchInput = screen.getByLabelText(/search by vault name or owner/i);
     fireEvent.change(searchInput, { target: { value: 'Alpha' } });
-    expect(screen.getByText('0 selected')).toBeInTheDocument();
+    expect(screen.getByText(translate('en', 'verifier.batch.selected', { count: 0 }))).toBeInTheDocument();
 
     // Select Alpha Fund again
     const alphaCheckboxAfterSearch = screen.getByLabelText(/select alpha fund/i);
     fireEvent.click(alphaCheckboxAfterSearch);
-    expect(screen.getByText('1 selected')).toBeInTheDocument();
+    expect(screen.getByText(translate('en', 'verifier.batch.selected', { count: 1 }))).toBeInTheDocument();
 
     // Change milestone -> selection must reset
     const milestoneSelect = screen.getByLabelText(/filter by milestone/i);
     fireEvent.change(milestoneSelect, { target: { value: 'Phase 1' } });
-    expect(screen.getByText('0 selected')).toBeInTheDocument();
+    expect(screen.getByText(translate('en', 'verifier.batch.selected', { count: 0 }))).toBeInTheDocument();
   });
 
   it('selection does NOT reset when sort changes', () => {
@@ -228,14 +229,14 @@ describe('PendingValidations URL-synced view', () => {
     // Select Beta Vault
     const betaCheckbox = screen.getByLabelText(/select beta vault/i);
     fireEvent.click(betaCheckbox);
-    expect(screen.getByText('1 selected')).toBeInTheDocument();
+    expect(screen.getByText(translate('en', 'verifier.batch.selected', { count: 1 }))).toBeInTheDocument();
 
     // Change sort key to amount
     const sortSelect = screen.getByLabelText(/sort by/i);
     fireEvent.change(sortSelect, { target: { value: 'amount' } });
 
     // Selection remains 1
-    expect(screen.getByText('1 selected')).toBeInTheDocument();
+    expect(screen.getByText(translate('en', 'verifier.batch.selected', { count: 1 }))).toBeInTheDocument();
   });
 
   it('shows "All caught up!" when queue is empty', () => {

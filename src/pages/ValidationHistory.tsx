@@ -1,10 +1,11 @@
+import { formatDate, formatNumber, formatPercent } from '../utils/format';
+import { useLocale, useT } from '../i18n/LocaleContext';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Text } from '../components/Text';
 import {
   SortableHeader,
   SortLiveRegion,
-  formatSortAnnouncement,
 } from '../components/SortableHeader';
 import { useVerifierStore } from '../Zustand/Store';
 import { isApiEnabled } from '../services/api';
@@ -40,6 +41,8 @@ function parseHistorySortDir(value: string | null): TransactionSortDir {
 }
 
 export default function ValidationHistory() {
+  const t = useT();
+  const { locale } = useLocale();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const sortKey = parseHistorySortKey(searchParams.get('sort'));
@@ -86,9 +89,9 @@ export default function ValidationHistory() {
       next.set('dir', nextDir);
       setSearchParams(next, { replace: true });
       setPage(1);
-      setSortAnnouncement(formatSortAnnouncement(label, nextDir));
+      setSortAnnouncement(t(nextDir === 'asc' ? 'verifier.history.sortedAscending' : 'verifier.history.sortedDescending', { label: label.toLowerCase() }));
     },
-    [searchParams, setSearchParams],
+    [searchParams, setSearchParams, t],
   );
 
   const updateStatusFilter = (status: ValidationHistoryStatusFilter) => {
@@ -119,31 +122,31 @@ export default function ValidationHistory() {
           className="history-back-btn mb-2 text-sm font-medium transition"
           style={{ color: 'var(--muted)', background: 'transparent', border: 'none', cursor: 'pointer', padding: 0 }}
         >
-          &larr; Back to Dashboard
+          {t('verifier.history.back')}
         </button>
-        <Text role="display" as="h1">Validation History</Text>
+        <Text role="display" as="h1">{t('verifier.history.title')}</Text>
         <Text role="body" as="p" className="history-muted mt-1">
-          A complete log of your past milestone verifications and notes.
+          {t('verifier.history.intro')}
         </Text>
       </header>
 
       {/* Stats / Ratio Banner */}
       <section className="history-stats flex flex-col md:flex-row gap-4 p-6 border rounded-lg shadow-sm">
         <div className="flex-1">
-          <Text role="body" as="p" className="history-muted">Total Validated</Text>
-          <Text role="display" as="h2">{total}</Text>
+          <Text role="body" as="p" className="history-muted">{t('verifier.history.total')}</Text>
+          <Text role="display" as="h2">{formatNumber(total, undefined, locale)}</Text>
         </div>
         <div className="flex-1">
-          <Text role="body" as="p" className="history-muted">Approved</Text>
-          <Text role="display" as="h2" className="history-stat-approved">{approvedCount}</Text>
+          <Text role="body" as="p" className="history-muted">{t('verifier.history.approved')}</Text>
+          <Text role="display" as="h2" className="history-stat-approved">{formatNumber(approvedCount, undefined, locale)}</Text>
         </div>
         <div className="flex-1">
-          <Text role="body" as="p" className="history-muted">Rejected</Text>
-          <Text role="display" as="h2" className="history-stat-rejected">{rejectedCount}</Text>
+          <Text role="body" as="p" className="history-muted">{t('verifier.history.rejected')}</Text>
+          <Text role="display" as="h2" className="history-stat-rejected">{formatNumber(rejectedCount, undefined, locale)}</Text>
         </div>
         <div className="flex-1">
-          <Text role="body" as="p" className="history-muted">Approval Rate</Text>
-          <Text role="display" as="h2">{approvalRate}%</Text>
+          <Text role="body" as="p" className="history-muted">{t('verifier.history.rate')}</Text>
+          <Text role="display" as="h2">{formatPercent(approvalRate, 0, locale)}</Text>
         </div>
         {isApiEnabled() && (
           <div className="flex items-center">
@@ -151,7 +154,7 @@ export default function ValidationHistory() {
               className="history-chip px-2 py-1 rounded text-xs font-medium"
               data-testid="history-source"
             >
-              From API
+              {t('verifier.history.source')}
             </span>
           </div>
         )}
@@ -159,24 +162,24 @@ export default function ValidationHistory() {
 
       <section
         className="history-filters flex flex-col md:flex-row gap-4 p-4 border rounded-lg"
-        aria-label="Validation history filters"
+        aria-label={t('verifier.history.filters')}
       >
         <label className="flex flex-col gap-1 flex-1">
-          <Text role="caption" as="span" className="history-muted">Search vault or owner</Text>
+          <Text role="caption" as="span" className="history-muted">{t('verifier.history.search')}</Text>
           <input
-            aria-label="Search validation history by vault or owner"
+            aria-label={t('verifier.history.searchLabel')}
             value={searchQuery}
             onChange={(event) => updateSearchQuery(event.target.value)}
-            placeholder="Search vault or owner"
+            placeholder={t('verifier.history.search')}
             className="history-control"
           />
         </label>
 
         <label className="flex flex-col gap-1">
-          <Text role="caption" as="span" className="history-muted">From</Text>
+          <Text role="caption" as="span" className="history-muted">{t('verifier.history.from')}</Text>
           <input
             type="date"
-            aria-label="Filter validation history from date"
+            aria-label={t('verifier.history.fromLabel')}
             value={fromDate}
             onChange={(event) => updateFromDate(event.target.value)}
             className="history-control"
@@ -184,10 +187,10 @@ export default function ValidationHistory() {
         </label>
 
         <label className="flex flex-col gap-1">
-          <Text role="caption" as="span" className="history-muted">To</Text>
+          <Text role="caption" as="span" className="history-muted">{t('verifier.history.to')}</Text>
           <input
             type="date"
-            aria-label="Filter validation history to date"
+            aria-label={t('verifier.history.toLabel')}
             value={toDate}
             onChange={(event) => updateToDate(event.target.value)}
             className="history-control"
@@ -195,40 +198,40 @@ export default function ValidationHistory() {
         </label>
 
         <label className="flex flex-col gap-1">
-          <Text role="caption" as="span" className="history-muted">Milestone</Text>
+          <Text role="caption" as="span" className="history-muted">{t('verifier.history.milestone')}</Text>
           <input
-            aria-label="Filter validation history by milestone"
+            aria-label={t('verifier.history.milestoneLabel')}
             value={milestoneFilter}
             onChange={(event) => updateMilestoneFilter(event.target.value)}
-            placeholder="Milestone"
+            placeholder={t('verifier.history.milestone')}
             className="history-control"
           />
         </label>
 
         <label className="flex flex-col gap-1">
-          <Text role="caption" as="span" className="history-muted">Outcome</Text>
+          <Text role="caption" as="span" className="history-muted">{t('verifier.history.outcome')}</Text>
           <select
-            aria-label="Filter validation history by outcome"
+            aria-label={t('verifier.history.outcomeLabel')}
             value={statusFilter}
             onChange={(event) => updateStatusFilter(event.target.value as ValidationHistoryStatusFilter)}
             className="history-control"
           >
-            <option value="all">All outcomes</option>
-            <option value="approved">Approved</option>
-            <option value="rejected">Rejected</option>
+            <option value="all">{t('verifier.history.allOutcomes')}</option>
+            <option value="approved">{t('verifier.history.approved')}</option>
+            <option value="rejected">{t('verifier.history.rejected')}</option>
           </select>
         </label>
 
         <label className="flex flex-col gap-1">
-          <Text role="caption" as="span" className="history-muted">Page size</Text>
+          <Text role="caption" as="span" className="history-muted">{t('verifier.history.pageSize')}</Text>
           <select
-            aria-label="Validation history page size"
+            aria-label={t('verifier.history.pageSizeLabel')}
             value={pageSize}
             onChange={(event) => updatePageSize(Number(event.target.value))}
             className="history-control"
           >
             {VALIDATION_HISTORY_PAGE_SIZE_OPTIONS.map((size) => (
-              <option key={size} value={size}>{size} per page</option>
+              <option key={size} value={size}>{t('verifier.history.perPage', { count: size })}</option>
             ))}
           </select>
         </label>
@@ -238,11 +241,11 @@ export default function ValidationHistory() {
           <button
             type="button"
             disabled={filteredHistory.length === 0}
-            aria-label="Export CSV of filtered validation history"
+            aria-label={t('verifier.history.exportLabel')}
             onClick={() => downloadCsv(toCsv(filteredHistory), 'validation-history.csv')}
             className="history-export-btn"
           >
-            Export CSV
+            {t('verifier.history.export')}
           </button>
         </div>
       </section>
@@ -251,32 +254,32 @@ export default function ValidationHistory() {
       <section className="history-table-card border rounded-lg shadow-sm">
         {historyStatus === 'loading' || (historyStatus === 'idle' && total === 0) ? (
           <div className="history-empty p-12 text-center" role="status">
-            <Text role="body" as="p">Loading validation history...</Text>
+            <Text role="body" as="p">{t('verifier.history.loading')}</Text>
           </div>
         ) : historyStatus === 'error' ? (
           <div className="history-empty p-12 text-center" role="alert">
-            <Text role="body" as="h3">Validation history could not be loaded</Text>
+            <Text role="body" as="h3">{t('verifier.history.loadFailed')}</Text>
             <Text role="body" as="p" className="mt-2">
-              {historyError || 'The history service is unavailable right now.'}
+              {historyError || t('verifier.history.unavailable')}
             </Text>
             <button
               type="button"
               onClick={() => void loadHistory({ force: true })}
               className="history-export-btn mt-4"
             >
-              Retry
+              {t('verifier.history.retry')}
             </button>
           </div>
         ) : total === 0 ? (
           <div className="history-empty p-12 text-center">
-            <Text role="body" as="h3">No History Found</Text>
-            <Text role="body" as="p" className="mt-2">You haven't processed any validations yet.</Text>
+            <Text role="body" as="h3">{t('verifier.history.empty')}</Text>
+            <Text role="body" as="p" className="mt-2">{t('verifier.history.noHistory')}</Text>
           </div>
         ) : filteredHistory.length === 0 ? (
           <div className="history-empty p-12 text-center">
-            <Text role="body" as="h3">No matching validations</Text>
+            <Text role="body" as="h3">{t('verifier.history.noMatches')}</Text>
             <Text role="body" as="p" className="mt-2">
-              Adjust the outcome filter or search query to see more results.
+              {t('verifier.history.adjustFilters')}
             </Text>
           </div>
         ) : (
@@ -288,8 +291,8 @@ export default function ValidationHistory() {
                   <tr className="border-b text-left text-sm history-muted">
                     <SortableHeader
                       columnKey="decidedAt"
-                      label="Decision Date"
-                      announcementLabel="decision date"
+                      label={t('verifier.history.decisionDate')}
+                      announcementLabel={t('verifier.history.decisionDateAnnouncement')}
                       activeKey={sortKey}
                       dir={sortDir}
                       defaultDir="desc"
@@ -297,8 +300,8 @@ export default function ValidationHistory() {
                     />
                     <SortableHeader
                       columnKey="vaultName"
-                      label="Vault"
-                      announcementLabel="vault"
+                      label={t('verifier.history.vault')}
+                      announcementLabel={t('verifier.history.vaultAnnouncement')}
                       activeKey={sortKey}
                       dir={sortDir}
                       defaultDir="asc"
@@ -306,8 +309,8 @@ export default function ValidationHistory() {
                     />
                     <SortableHeader
                       columnKey="milestone"
-                      label="Milestone"
-                      announcementLabel="milestone"
+                      label={t('verifier.history.milestone')}
+                      announcementLabel={t('verifier.history.milestoneAnnouncement')}
                       activeKey={sortKey}
                       dir={sortDir}
                       defaultDir="asc"
@@ -315,14 +318,14 @@ export default function ValidationHistory() {
                     />
                     <SortableHeader
                       columnKey="status"
-                      label="Outcome"
-                      announcementLabel="outcome"
+                      label={t('verifier.history.outcome')}
+                      announcementLabel={t('verifier.history.outcomeAnnouncement')}
                       activeKey={sortKey}
                       dir={sortDir}
                       defaultDir="asc"
                       onSort={handleSort}
                     />
-                    <th scope="col" style={{ padding: 8 }}>Notes</th>
+                    <th scope="col" style={{ padding: 8 }}>{t('verifier.history.notes')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -333,10 +336,10 @@ export default function ValidationHistory() {
                     >
                       <td style={{ padding: '12px 8px', whiteSpace: 'nowrap' }}>
                         <Text role="body" as="div" className="text-sm">
-                          {task.decidedAt ?? task.deadline}
+                          {formatDate(task.decidedAt ?? task.deadline, undefined, locale)}
                         </Text>
                         <Text role="body" as="span" className="history-muted text-xs">
-                          ID: {task.id}
+                          {t('verifier.history.id', { id: task.id })}
                         </Text>
                       </td>
                       <td style={{ padding: '12px 8px' }}>
@@ -344,7 +347,7 @@ export default function ValidationHistory() {
                           {task.vaultName}
                         </Text>
                         <span className="history-chip text-xs px-2 py-1 rounded font-mono inline-block mt-1 break-all">
-                          Owner: {task.owner}
+                          {t('verifier.history.owner', { owner: task.owner })}
                         </span>
                       </td>
                       <td style={{ padding: '12px 8px' }}>
@@ -362,7 +365,7 @@ export default function ValidationHistory() {
                       <td style={{ padding: '12px 8px' }}>
                         <div className="history-notes p-3 rounded border text-sm">
                           <Text role="body" as="p" className="italic">
-                            "{task.notes || 'No notes provided during verification.'}"
+                            "{task.notes || t('verifier.history.noNotes')}"
                           </Text>
                         </div>
                       </td>
@@ -378,32 +381,32 @@ export default function ValidationHistory() {
       {total > 0 && filteredHistory.length > 0 && (
         <nav
           className="flex flex-col md:flex-row gap-3 md:items-center md:justify-between"
-          aria-label="Validation history pagination"
+          aria-label={t('verifier.history.pagination')}
         >
           <Text role="caption" as="p" className="history-muted">
-            Showing {pagination.items.length} of {pagination.totalItems} matching validations.
+            {t('verifier.history.showing', { shown: pagination.items.length, count: pagination.totalItems })}
           </Text>
           <div className="flex items-center gap-3">
             <button
               type="button"
-              aria-label="Go to previous validation history page"
+              aria-label={t('verifier.history.previousLabel')}
               disabled={pagination.currentPage === 1}
               onClick={() => setPage((current) => current - 1)}
               className="history-page-btn px-3 py-2 rounded text-sm font-medium"
             >
-              Previous
+              {t('verifier.history.previous')}
             </button>
             <Text role="caption" as="span" aria-live="polite">
-              Page {pagination.currentPage} of {pagination.pageCount}
+              {t('verifier.history.page', { page: pagination.currentPage, total: pagination.pageCount })}
             </Text>
             <button
               type="button"
-              aria-label="Go to next validation history page"
+              aria-label={t('verifier.history.nextLabel')}
               disabled={pagination.currentPage === pagination.pageCount}
               onClick={() => setPage((current) => current + 1)}
               className="history-page-btn px-3 py-2 rounded text-sm font-medium"
             >
-              Next
+              {t('verifier.history.next')}
             </button>
           </div>
         </nav>

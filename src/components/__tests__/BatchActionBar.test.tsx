@@ -1,3 +1,4 @@
+import { translate } from '../../i18n/translate';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -27,7 +28,7 @@ describe('BatchActionBar', () => {
   it('disables both buttons when nothing is selected', () => {
     renderBar({ selectedCount: 0 });
 
-    expect(screen.getByText('0 selected')).toBeInTheDocument();
+    expect(screen.getByText(translate('en', 'verifier.batch.selected', { count: 0 }))).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Approve Selected/i })).toBeDisabled();
     expect(screen.getByRole('button', { name: /Reject Selected/i })).toBeDisabled();
   });

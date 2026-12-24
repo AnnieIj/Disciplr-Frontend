@@ -1,7 +1,7 @@
 import { type CSSProperties, useEffect, useRef, useState } from 'react';
 import { Text } from './Text';
 import { formatDateTime } from '../utils/format';
-import { translate, useT, type TranslateFn } from '../i18n';
+import { translate, useLocale, useT, type TranslateFn } from '../i18n';
 
 export type DeadlineTone = 'normal' | 'urgent' | 'expired' | 'invalid';
 
@@ -19,6 +19,7 @@ export function timeRemaining(
   deadline: string,
   now: Date | number = Date.now(),
   t: TranslateFn = (key, params) => translate('en', key, params),
+  locale?: string,
 ): TimeRemainingResult {
   const deadlineDate = new Date(deadline);
   const deadlineMs = deadlineDate.getTime();
@@ -34,7 +35,7 @@ export function timeRemaining(
   }
 
   const msRemaining = deadlineMs - nowMs;
-  const absoluteLabel = formatDateTime(deadlineDate);
+  const absoluteLabel = formatDateTime(deadlineDate, undefined, locale);
 
   if (msRemaining <= 0) {
     return {
@@ -97,8 +98,9 @@ export function CountdownDeadline({
   onExpire,
 }: CountdownDeadlineProps) {
   const t = useT();
+  const { locale } = useLocale();
   const [now, setNow] = useState(() => Date.now());
-  const remaining = timeRemaining(deadline, now, t);
+  const remaining = timeRemaining(deadline, now, t, locale);
   const color = {
     normal: 'var(--muted)',
     urgent: 'var(--warning)',

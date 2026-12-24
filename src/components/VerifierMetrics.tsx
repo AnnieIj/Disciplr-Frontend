@@ -1,3 +1,5 @@
+import { formatNumber, formatPercent } from '../utils/format';
+import { useLocale, useT } from '../i18n/LocaleContext';
 import React from 'react';
 import { useVerifierStore } from '../Zustand/Store';
 import { computeVerifierMetrics } from '../utils/verifierMetrics';
@@ -55,6 +57,8 @@ const MetricCard: React.FC<MetricCardProps> = ({ label, value, accentColor, aria
 );
 
 const VerifierMetrics: React.FC = () => {
+  const t = useT();
+  const { locale } = useLocale();
   const pendingValidations = useVerifierStore((state) => state.pendingValidations);
   const validationHistory = useVerifierStore((state) => state.validationHistory);
   const now = useCurrentTime();
@@ -62,11 +66,11 @@ const VerifierMetrics: React.FC = () => {
   const { approvalRate, overdueCount, urgentCount, totalResolved } =
     computeVerifierMetrics(pendingValidations, validationHistory, now);
 
-  const approvalDisplay = `${Math.round(approvalRate * 100)}%`;
+  const approvalDisplay = formatPercent(approvalRate * 100, 0, locale);
 
   return (
     <section
-      aria-label="Verifier performance metrics"
+      aria-label={t('verifier.metrics.region')}
       style={{
         display: 'grid',
         gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
@@ -75,28 +79,28 @@ const VerifierMetrics: React.FC = () => {
       }}
     >
       <MetricCard
-        label="Approval Rate"
+        label={t('verifier.metrics.rate')}
         value={approvalDisplay}
         accentColor="var(--success)"
-        ariaLabel={`Approval rate: ${Math.round(approvalRate * 100)} percent`}
+        ariaLabel={t('verifier.metrics.rateLabel', { count: Math.round(approvalRate * 100) })}
       />
       <MetricCard
-        label="Overdue"
-        value={String(overdueCount)}
+        label={t('verifier.metrics.overdue')}
+        value={formatNumber(overdueCount, undefined, locale)}
         accentColor="var(--danger)"
-        ariaLabel={`Overdue: ${overdueCount}`}
+        ariaLabel={t('verifier.metrics.overdueLabel', { count: overdueCount })}
       />
       <MetricCard
-        label="Urgent"
-        value={String(urgentCount)}
+        label={t('verifier.metrics.urgent')}
+        value={formatNumber(urgentCount, undefined, locale)}
         accentColor="var(--warning)"
-        ariaLabel={`Urgent: ${urgentCount}`}
+        ariaLabel={t('verifier.metrics.urgentLabel', { count: urgentCount })}
       />
       <MetricCard
-        label="Total Resolved"
-        value={String(totalResolved)}
+        label={t('verifier.metrics.resolved')}
+        value={formatNumber(totalResolved, undefined, locale)}
         accentColor="var(--accent)"
-        ariaLabel={`Total resolved: ${totalResolved}`}
+        ariaLabel={t('verifier.metrics.resolvedLabel', { count: totalResolved })}
       />
     </section>
   );
