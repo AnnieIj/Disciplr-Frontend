@@ -66,6 +66,11 @@ test.describe('Verifier batch approval journey', () => {
       .poll(() => fakeApi.getBulkCallCount(), { timeout: 20_000 })
       .toBe(1);
 
+    // Two selected tasks are submitted through the bulk endpoint as one chunk.
+    await expect
+      .poll(() => fakeApi.getBulkCallCount(), { timeout: 20_000 })
+      .toBe(1);
+
     // Navigate to history and verify both approved tasks appear
     await page.getByRole('button', { name: /view history/i }).click();
     await expect(page).toHaveURL(/\/verifier\/history/);

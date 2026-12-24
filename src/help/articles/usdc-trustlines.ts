@@ -8,10 +8,10 @@ export const usdcTrustlinesArticle: HelpArticle = {
   keywords: ['usdc', 'trustlines', 'stellar', 'assets', 'token', 'circle', 'balance'],
   body: `On Stellar, accounts cannot receive or hold tokens other than native XLM without first establishing an explicit trustline.
 
-### What is a Trustline?
+## What is a Trustline?
 A trustline is an on-chain declaration that your account agrees to hold a specific asset issued by a trusted issuer account. For USDC, this is Circle's authorized issuer address.
 
-### Adding a USDC Trustline
+## Adding a USDC Trustline
 1. Open your Stellar wallet (e.g. Freighter, Lobstr).
 2. Go to **Assets** or **Add Asset**.
 3. Search for **USDC** and ensure the issuer matches Circle's verified anchor address.
