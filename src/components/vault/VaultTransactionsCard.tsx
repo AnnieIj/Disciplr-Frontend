@@ -42,48 +42,53 @@ export function VaultTransactionsCard({
         </Link>
       </div>
       <div className="vault-tx-list">
-        {vault.transactions.map((tx) => (
-          <div key={tx.id} className="vault-tx-row">
-            <div>
-              <Text role="caption" as="div" className="vault-tx-row__type">
-                {t(TX_LABELS[tx.type] ?? TX_LABELS.unknown)}
-              </Text>
-              <Text role="caption" as="div" className="vault-tx-row__muted">
-                {formatDateTime(tx.timestamp, undefined, locale)}
-              </Text>
-            </div>
-            <div className="vault-tx-row__right">
-              {tx.amount != null && (
-                <Text role="caption" as="span" className="vault-tx-row__amount">
-                  {formatUsdc(tx.amount, { locale })} {vault.currency}
+        {vault.transactions.map((tx) => {
+          const explorerUrl = getExplorerTxUrl(tx.hash, network);
+          return (
+            <div key={tx.id} className="vault-tx-row">
+              <div>
+                <Text role="caption" as="div" className="vault-tx-row__type">
+                  {TX_LABELS[tx.type] ?? tx.type}
                 </Text>
-              )}
-              <div className="vault-tx-row__hash-group">
-                <Text role="mono" as="span" className="vault-tx-row__hash">
-                  {truncateMiddle(tx.hash, 8, 6)}
+                <Text role="caption" as="div" className="vault-tx-row__muted">
+                  {formatDateTime(tx.timestamp)}
                 </Text>
-                <button
-                  type="button"
-                  onClick={() => {
-                    navigator.clipboard.writeText(tx.hash).catch(() => {});
-                  }}
-                  title={t("vault.detail.copyHash")}
-                  className="vault-tx-row__copy-btn"
-                >
-                  ⎘
-                </button>
-                <a
-                  href={getExplorerTxUrl(tx.hash, network)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="vault-tx-row__explorer-link"
-                >
-                  ↗
-                </a>
+              </div>
+              <div className="vault-tx-row__right">
+                {tx.amount != null && (
+                  <Text role="caption" as="span" className="vault-tx-row__amount">
+                    {formatUsdc(tx.amount)} {vault.currency}
+                  </Text>
+                )}
+                <div className="vault-tx-row__hash-group">
+                  <Text role="mono" as="span" className="vault-tx-row__hash">
+                    {truncateMiddle(tx.hash, 8, 6)}
+                  </Text>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard.writeText(tx.hash).catch(() => {});
+                    }}
+                    title="Copy hash"
+                    className="vault-tx-row__copy-btn"
+                  >
+                    ⎘
+                  </button>
+                  {explorerUrl && (
+                    <a
+                      href={explorerUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="vault-tx-row__explorer-link"
+                    >
+                      ↗
+                    </a>
+                  )}
+                </div>
               </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </VaultCard>
   );
