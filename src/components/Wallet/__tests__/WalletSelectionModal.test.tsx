@@ -23,9 +23,14 @@ vi.mock('../../../utils/walletTelemetry', () => ({
 
 import { act, render, screen, fireEvent } from '@testing-library/react';
 import { WalletSelectionModal } from '../WalletSelectionModal';
+import { LocaleProvider } from '../../../i18n';
 
 function renderModal(onClose = vi.fn()) {
-    return { onClose, ...render(<WalletSelectionModal onClose={onClose} />) };
+    return { onClose, ...render(
+        <LocaleProvider initialLocale="en">
+            <WalletSelectionModal onClose={onClose} />
+        </LocaleProvider>
+    ) };
 }
 
 describe('WalletSelectionModal', () => {
@@ -103,14 +108,22 @@ describe('WalletSelectionModal', () => {
             return Promise.resolve(false);
         });
         const onClose = vi.fn();
-        const { rerender } = render(<WalletSelectionModal onClose={onClose} />);
+        const { rerender } = render(
+            <LocaleProvider initialLocale="en">
+                <WalletSelectionModal onClose={onClose} />
+            </LocaleProvider>
+        );
 
         await act(async () => {
             screen.getByText('Freighter').closest('button')!.click();
         });
 
         expect(onClose).not.toHaveBeenCalled();
-        rerender(<WalletSelectionModal onClose={onClose} />);
+        rerender(
+            <LocaleProvider initialLocale="en">
+                <WalletSelectionModal onClose={onClose} />
+            </LocaleProvider>
+        );
         expect(screen.getByText('Failed to connect wallet. Make sure Freighter is installed and unlocked.')).toBeInTheDocument();
     });
 
@@ -120,14 +133,22 @@ describe('WalletSelectionModal', () => {
             return Promise.resolve(false);
         });
         const onClose = vi.fn();
-        const { rerender } = render(<WalletSelectionModal onClose={onClose} />);
+        const { rerender } = render(
+            <LocaleProvider initialLocale="en">
+                <WalletSelectionModal onClose={onClose} />
+            </LocaleProvider>
+        );
 
         await act(async () => {
             screen.getByText('Freighter').closest('button')!.click();
         });
 
         expect(onClose).not.toHaveBeenCalled();
-        rerender(<WalletSelectionModal onClose={onClose} />);
+        rerender(
+            <LocaleProvider initialLocale="en">
+                <WalletSelectionModal onClose={onClose} />
+            </LocaleProvider>
+        );
         expect(screen.getByText('Wallet access denied.')).toBeInTheDocument();
     });
 
@@ -137,21 +158,33 @@ describe('WalletSelectionModal', () => {
             return Promise.resolve(false);
         });
         const onClose = vi.fn();
-        const { rerender } = render(<WalletSelectionModal onClose={onClose} />);
+        const { rerender } = render(
+            <LocaleProvider initialLocale="en">
+                <WalletSelectionModal onClose={onClose} />
+            </LocaleProvider>
+        );
 
         await act(async () => {
             screen.getByText('Freighter').closest('button')!.click();
         });
 
         expect(onClose).not.toHaveBeenCalled();
-        rerender(<WalletSelectionModal onClose={onClose} />);
+        rerender(
+            <LocaleProvider initialLocale="en">
+                <WalletSelectionModal onClose={onClose} />
+            </LocaleProvider>
+        );
         expect(screen.getByText('Network error connecting to wallet.')).toBeInTheDocument();
     });
 
     test('does not call onClose if connect throws an unexpected error', async () => {
         walletState.connect.mockRejectedValue(new Error('Unexpected wallet failure'));
         const onClose = vi.fn();
-        render(<WalletSelectionModal onClose={onClose} />);
+        render(
+            <LocaleProvider initialLocale="en">
+                <WalletSelectionModal onClose={onClose} />
+            </LocaleProvider>
+        );
 
         await act(async () => {
             screen.getByText('Freighter').closest('button')!.click();
@@ -215,7 +248,11 @@ describe('WalletSelectionModal', () => {
         }));
         
         const onClose = vi.fn();
-        const { unmount } = render(<WalletSelectionModal onClose={onClose} />);
+        const { unmount } = render(
+            <LocaleProvider initialLocale="en">
+                <WalletSelectionModal onClose={onClose} />
+            </LocaleProvider>
+        );
         
         const btn = screen.getByText('Freighter').closest('button')!;
         
