@@ -23,6 +23,7 @@ import { createSingleFlightRunner, type SingleFlightRunner } from "../utils/sing
 import { logger } from "../utils/logger";
 import { useToastStore } from "./toastStore";
 import { getSession, subscribeSession } from "./sessionBoundary";
+import { createReferenceId } from "../utils/referenceId";
 
 // --- Existing Notification Store ---
 export type NotificationItem = Notification;
@@ -371,6 +372,8 @@ type PendingEntry = {
   notes?: string;
   snapshot: Pick<VerifierStoreType, 'pendingValidations' | 'validationHistory'>;
   sessionEpoch: number;
+  /** Per-task idempotency keys (task.id → UUID). */
+  idempotencyKeys: Map<string, string>;
   apiEnabled: boolean;
   deadline: number;
   remainingMs: number;
@@ -460,6 +463,7 @@ export const useVerifierStore = create<VerifierStoreType>((set, get) => {
         decision: entry.decision,
         notes: entry.notes,
         verifier: task.assignedVerifier,
+        idempotencyKey: entry.idempotencyKeys.get(task.id),
       });
       return [
         {
@@ -622,6 +626,7 @@ export const useVerifierStore = create<VerifierStoreType>((set, get) => {
       countdown: null,
       toastId: null,
       lastToastSeconds: Math.ceil(delayMs / 1000),
+      idempotencyKeys: new Map(targets.map((task) => [task.id, createReferenceId()])),
       resolve,
     };
 

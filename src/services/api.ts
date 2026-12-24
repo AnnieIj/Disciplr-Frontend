@@ -13,6 +13,7 @@ import {
 } from "./validationAdapter";
 import { verifyCreateIntegrity } from "./createIntegrity";
 import { formatDate, formatUsdc } from "../utils/format";
+import { usdcToStroops, allocateStroops, stroopsToUsdc } from "../utils/allocation";
 import { withTimeout, ConnectTimeoutError } from "../utils/withTimeout";
 import { logger } from "../utils/logger";
 import { useConnectivityStore } from "./connectivity";
@@ -332,6 +333,8 @@ export interface FetchPolicyOptions {
   sleep?: SleepFn;
   random?: () => number;
   fetchImpl?: typeof fetch;
+  /** When set, allows exactly one retry of a POST on network failure or 504. */
+  allowPostRetry?: boolean;
 }
 
 export interface FetchPolicyResult {
@@ -396,7 +399,11 @@ export async function fetchWithPolicy(
 ): Promise<FetchPolicyResult> {
   const method = (init?.method ?? "GET").toUpperCase();
   const isIdempotent = method === "GET";
-  const maxRetries = isIdempotent ? (policy?.maxRetries ?? DEFAULT_MAX_RETRIES) : 0;
+  // POSTs with an idempotency key may retry exactly once on network failure/504.
+  const postRetryAllowed = !isIdempotent && (policy?.allowPostRetry ?? false);
+  const maxRetries = isIdempotent
+    ? (policy?.maxRetries ?? DEFAULT_MAX_RETRIES)
+    : postRetryAllowed ? 1 : 0;
   const timeoutMs = policy?.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
   const baseBackoffMs = policy?.baseBackoffMs ?? DEFAULT_BASE_BACKOFF_MS;
   const sleep = policy?.sleep ?? defaultSleep;
@@ -519,11 +526,11 @@ function recordApiFailureBreadcrumb(path: string, status: number, attempts: numb
 
 async function request<T>(
   path: string,
-  init?: RequestInit & { timeoutMs?: number; responseMode?: "data" | "body" },
+  init?: RequestInit & { timeoutMs?: number; responseMode?: "data" | "body"; idempotencyKey?: string },
 ): Promise<T> {
   const baseUrl = getRawApiBase();
   if (!baseUrl) throw new ApiError("API not configured", 0);
-  const { timeoutMs, responseMode = "data", ...fetchInit } = init ?? {};
+  const { timeoutMs, responseMode = "data", idempotencyKey, ...fetchInit } = init ?? {};
   const callerSignal = fetchInit.signal ?? undefined;
 
   const buildHeaders = (): Record<string, string> => {
@@ -535,8 +542,20 @@ async function request<T>(
     if (token) {
       headers["Authorization"] = `Bearer ${token}`;
     }
+    if (idempotencyKey) {
+      headers["Idempotency-Key"] = idempotencyKey;
+    }
     return headers;
   };
+
+  const policyOptions: FetchPolicyOptions | undefined =
+    timeoutMs !== undefined || idempotencyKey
+      ? {
+          ...(timeoutMs !== undefined ? { timeoutMs } : {}),
+          // A keyed POST may retry once — the server deduplicates via the key.
+          allowPostRetry: Boolean(idempotencyKey),
+        }
+      : undefined;
 
   const doFetch = async () => {
     return fetchWithPolicy(
@@ -545,7 +564,7 @@ async function request<T>(
         ...fetchInit,
         headers: buildHeaders(),
       },
-      timeoutMs !== undefined ? { timeoutMs } : undefined,
+      policyOptions,
     );
   };
 
@@ -869,15 +888,34 @@ export async function apiGetVault(id: string): Promise<Vault | undefined> {
 
 export async function apiCreateVault(input: {
   name: string; amount: number; deadline: string; creator: string; verifier: string;
-  successAddress: string; failureAddress: string; milestones: { title: string }[];
+  successAddress: string; failureAddress: string;
+  milestones: { title: string; amount?: string; dueDate?: string }[];
+  idempotencyKey?: string;
 }): Promise<Vault> {
   if (!isApiEnabled()) throw new ApiError("API not configured", 0);
-  const per = input.amount / Math.max(1, input.milestones.length);
+  // All money math in integer stroops to avoid floating-point rounding.
+  const totalStroops = usdcToStroops(String(input.amount));
+  const n = Math.max(1, input.milestones.length);
+
+  // If the user supplied explicit per-milestone amounts, use them directly.
+  // Otherwise fall back to even stroop allocation.
+  const anyAmountSet = input.milestones.some((m) => (m.amount ?? "").trim() !== "");
+  let milestoneStroops: bigint[];
+  if (anyAmountSet) {
+    milestoneStroops = input.milestones.map((m) =>
+      usdcToStroops((m.amount ?? "").trim() || "0"),
+    );
+  } else {
+    milestoneStroops = allocateStroops(totalStroops, n);
+  }
+
   const start = Date.now();
   const end = new Date(input.deadline).getTime();
-  const step = (end - start) / Math.max(1, input.milestones.length);
+  const step = (end - start) / n;
+
   const v = await request<ApiVault>("/vaults", {
     method: "POST",
+    ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}),
     body: JSON.stringify({
       name: input.name,
       creator: input.creator,
@@ -888,8 +926,10 @@ export async function apiCreateVault(input: {
       failureDestination: input.failureAddress,
       milestones: input.milestones.map((m, i) => ({
         title: m.title,
-        amount: Number(per.toFixed(7)),
-        dueDate: new Date(start + step * (i + 1)).toISOString(),
+        amount: stroopsToUsdc(milestoneStroops[i] ?? 0n),
+        dueDate: m.dueDate && m.dueDate.trim()
+          ? new Date(m.dueDate.trim()).toISOString()
+          : new Date(start + step * (i + 1)).toISOString(),
       })),
     }),
   });
@@ -909,12 +949,13 @@ export async function apiCreateVault(input: {
 }
 
 
-export async function apiValidateNextMilestone(vault: Vault, actor: string): Promise<void> {
+export async function apiValidateNextMilestone(vault: Vault, actor: string, idempotencyKey?: string): Promise<void> {
   if (!isApiEnabled()) throw new ApiError("API not configured", 0);
   const next = vault.milestones.find((m) => m.status === "pending");
   if (!next) throw new Error("No pending milestone to validate.");
   await request(`/vaults/${encodeURIComponent(vault.id)}/milestones/${encodeURIComponent(next.id)}/validate`, {
     method: "POST",
+    ...(idempotencyKey ? { idempotencyKey } : {}),
     body: JSON.stringify({ verifier: actor }),
   });
 }
@@ -1081,6 +1122,8 @@ export interface SubmitValidationInput {
   decision: ValidationDecision;
   notes?: string;
   verifier?: string;
+  /** Idempotency key for deduplication on the backend. */
+  idempotencyKey?: string;
 }
 
 export async function apiSubmitValidation(input: SubmitValidationInput): Promise<void> {
@@ -1094,6 +1137,7 @@ export async function apiSubmitValidation(input: SubmitValidationInput): Promise
       : `/vaults/${encodeURIComponent(input.vaultId)}/fail`;
   await request(endpoint, {
     method: "POST",
+    ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}),
     body: JSON.stringify({
       verifier: input.verifier ?? "",
       ...(input.notes ? { notes: input.notes } : {}),

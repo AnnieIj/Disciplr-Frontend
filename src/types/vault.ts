@@ -51,6 +51,8 @@ export interface Milestone {
   status: MilestoneStatus;
   validatedAt?: string;
   dueDate?: string;
+  /** Per-milestone USDC allocation (optional; set by creator on vault creation). */
+  amount?: string;
   evidenceUrl?: string;
 }
 

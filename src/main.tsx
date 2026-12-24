@@ -9,6 +9,7 @@ import { reportWebVitals, type Metric } from './utils/reportWebVitals'
 import { createVitalsSink } from './utils/vitalsSink'
 import { logger as appLogger, configureLogger } from './utils/logger'
 import { EnvConfigError, validateEnv } from './config/env'
+import { registerServiceWorker } from './utils/serviceWorker'
 
 configureLogger({
   level: import.meta.env.PROD ? 'error' : 'debug',
@@ -149,6 +150,15 @@ export function bootstrap(options: BootstrapOptions = {}): Root {
         <App />
       </StrictMode>,
     )
+
+    // Register the service worker in production only. Failures are caught
+    // inside registerServiceWorker and logged — they never block the app.
+    try {
+      registerServiceWorker()
+    } catch (swError) {
+      logger.error('[Bootstrap] service worker registration threw synchronously', swError)
+    }
+
     return root
   } catch (error) {
     // Roll back mount marker so a retry can succeed, and surface a safe message.

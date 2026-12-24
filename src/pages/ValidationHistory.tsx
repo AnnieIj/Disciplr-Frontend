@@ -1,6 +1,6 @@
 import { formatDate, formatNumber, formatPercent } from '../utils/format';
 import { useLocale, useT } from '../i18n/LocaleContext';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Text } from '../components/Text';
 import {
@@ -28,7 +28,10 @@ import {
   persistValidationHistoryPageSize,
   readValidationHistoryPageSize,
 } from '../utils/pageSizePref';
+import { parseHistoryQuery, serializeHistoryQuery } from '../utils/historyQuery';
 import './ValidationHistory.css';
+
+const DEBOUNCE_MS = 300;
 
 function parseHistorySortKey(value: string | null): HistorySortKey {
   return value && (HISTORY_SORT_KEYS as readonly string[]).includes(value)
@@ -45,8 +48,22 @@ export default function ValidationHistory() {
   const { locale } = useLocale();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+
+  // --- URL-derived filter state ---
+  const query = useMemo(() => parseHistoryQuery(searchParams), [searchParams]);
   const sortKey = parseHistorySortKey(searchParams.get('sort'));
   const sortDir = parseHistorySortDir(searchParams.get('dir'));
+
+  // Local state only for the debounced search input display value
+  const [searchInput, setSearchInput] = useState(query.q);
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Keep the page-size preference in component state (not URL)
+  const [pageSize, setPageSize] = useState(() => readValidationHistoryPageSize());
+
+  const [sortAnnouncement, setSortAnnouncement] = useState('');
+
+  // Store
   const validationHistory = useVerifierStore((state) => state.validationHistory);
   const historyStatus = useVerifierStore((state) => state.historyStatus);
   const historyError = useVerifierStore((state) => state.historyError);
@@ -55,31 +72,52 @@ export default function ValidationHistory() {
   useEffect(() => {
     if (typeof loadHistory === 'function') void loadHistory();
   }, [loadHistory]);
-  const [statusFilter, setStatusFilter] = useState<ValidationHistoryStatusFilter>('all');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [fromDate, setFromDate] = useState('');
-  const [toDate, setToDate] = useState('');
-  const [milestoneFilter, setMilestoneFilter] = useState('');
-  const [pageSize, setPageSize] = useState(() => readValidationHistoryPageSize());
-  const [page, setPage] = useState(1);
-  const [sortAnnouncement, setSortAnnouncement] = useState('');
 
-  // Calculate the Approve/Reject Ratio
+  // Sync local search input if URL changes externally (e.g. browser back)
+  useEffect(() => {
+    setSearchInput(query.q);
+  }, [query.q]);
+
+  // --- Derived data ---
   const total = validationHistory.length;
   const approvedCount = validationHistory.filter((t) => t.status === 'approved').length;
   const rejectedCount = validationHistory.filter((t) => t.status === 'rejected').length;
   const approvalRate = total > 0 ? Math.round((approvedCount / total) * 100) : 0;
+
   const filteredHistory = useMemo(
-    () => filterValidationHistory(validationHistory, { status: statusFilter, query: searchQuery, from: fromDate || undefined, to: toDate || undefined, milestone: milestoneFilter || undefined }),
-    [validationHistory, statusFilter, searchQuery, fromDate, toDate, milestoneFilter],
+    () =>
+      filterValidationHistory(validationHistory, {
+        status: query.status,
+        query: query.q,
+        from: query.from || undefined,
+        to: query.to || undefined,
+        milestone: query.milestone || undefined,
+      }),
+    [validationHistory, query.status, query.q, query.from, query.to, query.milestone],
   );
+
   const sortedHistory = useMemo(
     () => sortHistory(filteredHistory, sortKey, sortDir),
     [filteredHistory, sortKey, sortDir],
   );
+
   const pagination = useMemo(
-    () => paginate(sortedHistory, page, pageSize),
-    [sortedHistory, page, pageSize]
+    () => paginate(sortedHistory, query.page, pageSize),
+    [sortedHistory, query.page, pageSize],
+  );
+
+  // --- URL update helpers ---
+  const updateQuery = useCallback(
+    (patch: Partial<typeof query>, replace = false) => {
+      const next = serializeHistoryQuery({ ...query, ...patch });
+      // Preserve sort params from the URL
+      const sort = searchParams.get('sort');
+      const dir = searchParams.get('dir');
+      if (sort) next.set('sort', sort);
+      if (dir) next.set('dir', dir);
+      setSearchParams(next, { replace });
+    },
+    [query, searchParams, setSearchParams],
   );
 
   const handleSort = useCallback(
@@ -87,37 +125,70 @@ export default function ValidationHistory() {
       const next = new URLSearchParams(searchParams);
       next.set('sort', key);
       next.set('dir', nextDir);
+      // Reset page on sort change
+      next.delete('page');
       setSearchParams(next, { replace: true });
-      setPage(1);
       setSortAnnouncement(t(nextDir === 'asc' ? 'verifier.history.sortedAscending' : 'verifier.history.sortedDescending', { label: label.toLowerCase() }));
     },
     [searchParams, setSearchParams, t],
   );
 
-  const updateStatusFilter = (status: ValidationHistoryStatusFilter) => {
-    setStatusFilter(status);
-    setPage(1);
+  const handleSearchChange = useCallback(
+    (value: string) => {
+      setSearchInput(value);
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+      debounceRef.current = setTimeout(() => {
+        updateQuery({ q: value.trim(), page: 1 }, true);
+      }, DEBOUNCE_MS);
+    },
+    [updateQuery],
+  );
+
+  const handleStatusChange = (status: ValidationHistoryStatusFilter) => {
+    updateQuery({ status, page: 1 });
   };
 
-  const updateSearchQuery = (query: string) => {
-    setSearchQuery(query);
-    setPage(1);
+  const handleFromChange = (from: string) => {
+    // Warn inline if from > to — the helper ignores it on parse, we show a hint
+    updateQuery({ from, page: 1 });
   };
 
-  const updateFromDate = (value: string) => { setFromDate(value); setPage(1); };
-  const updateToDate = (value: string) => { setToDate(value); setPage(1); };
-  const updateMilestoneFilter = (value: string) => { setMilestoneFilter(value); setPage(1); };
+  const handleToChange = (to: string) => {
+    updateQuery({ to, page: 1 });
+  };
+
+  const handleMilestoneChange = (milestone: string) => {
+    updateQuery({ milestone, page: 1 });
+  };
+
+  const handlePageChange = (page: number) => {
+    updateQuery({ page });
+  };
 
   const updatePageSize = (size: number) => {
     const nextSize = persistValidationHistoryPageSize(size);
     setPageSize(nextSize);
-    setPage(1);
+    updateQuery({ page: 1 });
   };
+
+  // Show inline hint when from > to
+  const fromAfterToHint =
+    query.from &&
+    query.to &&
+    new Date(query.from) > new Date(query.to)
+      ? '"From" date is after "To" — it has been ignored.'
+      : null;
+
+  // CSV filename reflects active status filter
+  const csvFilename =
+    query.status === 'all'
+      ? 'validation-history.csv'
+      : `validation-history-${query.status}.csv`;
 
   return (
     <div className="flex flex-col gap-6 p-6">
       <header className="mb-2">
-        <button 
+        <button
           onClick={() => navigate('/verifier')}
           className="history-back-btn mb-2 text-sm font-medium transition"
           style={{ color: 'var(--muted)', background: 'transparent', border: 'none', cursor: 'pointer', padding: 0 }}
@@ -168,9 +239,9 @@ export default function ValidationHistory() {
           <Text role="caption" as="span" className="history-muted">{t('verifier.history.search')}</Text>
           <input
             aria-label={t('verifier.history.searchLabel')}
-            value={searchQuery}
-            onChange={(event) => updateSearchQuery(event.target.value)}
             placeholder={t('verifier.history.search')}
+            value={searchInput}
+            onChange={(event) => handleSearchChange(event.target.value)}
             className="history-control"
           />
         </label>
@@ -180,30 +251,37 @@ export default function ValidationHistory() {
           <input
             type="date"
             aria-label={t('verifier.history.fromLabel')}
-            value={fromDate}
-            onChange={(event) => updateFromDate(event.target.value)}
+            value={query.from}
+            onChange={(event) => handleFromChange(event.target.value)}
             className="history-control"
           />
         </label>
 
-        <label className="flex flex-col gap-1">
-          <Text role="caption" as="span" className="history-muted">{t('verifier.history.to')}</Text>
-          <input
-            type="date"
-            aria-label={t('verifier.history.toLabel')}
-            value={toDate}
-            onChange={(event) => updateToDate(event.target.value)}
-            className="history-control"
-          />
-        </label>
+        <div className="flex flex-col gap-1">
+          <label className="flex flex-col gap-1">
+            <Text role="caption" as="span" className="history-muted">To</Text>
+            <input
+              type="date"
+              aria-label="Filter validation history to date"
+              value={query.to}
+              onChange={(event) => handleToChange(event.target.value)}
+              className="history-control"
+            />
+          </label>
+          {fromAfterToHint && (
+            <Text role="caption" as="span" style={{ color: 'var(--warning)', fontSize: '0.75rem' }}>
+              {fromAfterToHint}
+            </Text>
+          )}
+        </div>
 
         <label className="flex flex-col gap-1">
           <Text role="caption" as="span" className="history-muted">{t('verifier.history.milestone')}</Text>
           <input
             aria-label={t('verifier.history.milestoneLabel')}
-            value={milestoneFilter}
-            onChange={(event) => updateMilestoneFilter(event.target.value)}
             placeholder={t('verifier.history.milestone')}
+            value={query.milestone}
+            onChange={(event) => handleMilestoneChange(event.target.value)}
             className="history-control"
           />
         </label>
@@ -212,8 +290,8 @@ export default function ValidationHistory() {
           <Text role="caption" as="span" className="history-muted">{t('verifier.history.outcome')}</Text>
           <select
             aria-label={t('verifier.history.outcomeLabel')}
-            value={statusFilter}
-            onChange={(event) => updateStatusFilter(event.target.value as ValidationHistoryStatusFilter)}
+            value={query.status}
+            onChange={(event) => handleStatusChange(event.target.value as ValidationHistoryStatusFilter)}
             className="history-control"
           >
             <option value="all">{t('verifier.history.allOutcomes')}</option>
@@ -242,7 +320,7 @@ export default function ValidationHistory() {
             type="button"
             disabled={filteredHistory.length === 0}
             aria-label={t('verifier.history.exportLabel')}
-            onClick={() => downloadCsv(toCsv(filteredHistory), 'validation-history.csv')}
+            onClick={() => downloadCsv(toCsv(filteredHistory), csvFilename)}
             className="history-export-btn"
           >
             {t('verifier.history.export')}
@@ -391,7 +469,7 @@ export default function ValidationHistory() {
               type="button"
               aria-label={t('verifier.history.previousLabel')}
               disabled={pagination.currentPage === 1}
-              onClick={() => setPage((current) => current - 1)}
+              onClick={() => handlePageChange(pagination.currentPage - 1)}
               className="history-page-btn px-3 py-2 rounded text-sm font-medium"
             >
               {t('verifier.history.previous')}
@@ -403,7 +481,7 @@ export default function ValidationHistory() {
               type="button"
               aria-label={t('verifier.history.nextLabel')}
               disabled={pagination.currentPage === pagination.pageCount}
-              onClick={() => setPage((current) => current + 1)}
+              onClick={() => handlePageChange(pagination.currentPage + 1)}
               className="history-page-btn px-3 py-2 rounded text-sm font-medium"
             >
               {t('verifier.history.next')}

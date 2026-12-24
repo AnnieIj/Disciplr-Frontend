@@ -437,6 +437,7 @@ export async function createVaultApi(vaultData: {
   failureAddress: string;
   evidenceUrl?: string;
   milestones: Omit<Milestone, "id" | "status">[];
+  idempotencyKey?: string;
 }): Promise<Vault> {
   // Creator acts as their own verifier unless the API is given another one.
   const created = await apiCreateVault({
@@ -448,6 +449,7 @@ export async function createVaultApi(vaultData: {
     successAddress: vaultData.successAddress,
     failureAddress: vaultData.failureAddress,
     milestones: vaultData.milestones,
+    idempotencyKey: vaultData.idempotencyKey,
   });
   invalidateVaultCaches(created.id);
   return created;
@@ -531,6 +533,7 @@ export async function createVault(vaultData: {
   failureAddress: string;
   evidenceUrl?: string;
   milestones: Omit<Milestone, "id" | "status">[];
+  idempotencyKey?: string;
 }): Promise<Vault> {
   if (!vaultData.name || vaultData.name.trim().length === 0) {
     throw new Error("Vault name is required.");

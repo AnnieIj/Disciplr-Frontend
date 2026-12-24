@@ -10,6 +10,8 @@ import { useT } from "../i18n";
 export interface CreateVaultReviewMilestone {
   title: string;
   criteria: string;
+  amount?: string;
+  dueDate?: string;
 }
 
 interface CreateVaultReviewProps {
@@ -214,6 +216,16 @@ export function CreateVaultReview({
                   {item.criteria ? (
                     <Text role="caption" as="p" style={{ color: "var(--muted)" }}>
                       {item.criteria}
+                    </Text>
+                  ) : null}
+                  {item.amount ? (
+                    <Text role="caption" as="p" style={{ color: "var(--muted)" }}>
+                      Amount: {item.amount} USDC
+                    </Text>
+                  ) : null}
+                  {item.dueDate ? (
+                    <Text role="caption" as="p" style={{ color: "var(--muted)" }}>
+                      Due: {formatDateTime(item.dueDate)}
                     </Text>
                   ) : null}
                 </li>

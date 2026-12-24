@@ -123,6 +123,8 @@ export class FakeApi {
   private bulkInFlight = false;
   /** Number of bulk verification requests served (for e2e assertions). */
   private bulkCallCount = 0;
+  /** Idempotency key → previously returned vault id (for replay). */
+  private idempotencyCache: Map<string, string> = new Map();
 
   constructor(initialVaults: ApiVault[] = [createDefaultSeedVault()]) {
     this.reset(initialVaults);
@@ -155,6 +157,7 @@ export class FakeApi {
       },
     ];
     this.approvals.clear();
+    this.idempotencyCache.clear();
     this.nextVaultIndex = 1;
     this.failureQueue = [];
     this.responseDelayMs = 0;
@@ -253,6 +256,23 @@ export class FakeApi {
     // 2. POST /vaults
     if (method === 'POST' && (path === '/vaults' || path === '/vaults/')) {
       const body = request.postDataJSON();
+      const idempotencyKey = request.headers()['idempotency-key'];
+
+      // Replay: return the original vault for a repeated idempotency key.
+      if (idempotencyKey) {
+        const existingId = this.idempotencyCache.get(idempotencyKey);
+        if (existingId) {
+          const existing = this.vaults.get(existingId);
+          if (existing) {
+            return route.fulfill({
+              status: 200,
+              contentType: 'application/json',
+              body: JSON.stringify({ data: existing }),
+            });
+          }
+        }
+      }
+
       const vaultId = `v-${Date.now()}-${this.nextVaultIndex++}`;
       const nowIso = new Date().toISOString();
 
@@ -294,6 +314,11 @@ export class FakeApi {
 
       this.vaults.set(vaultId, newVault);
       this.transactions.push(createTx);
+
+      // Cache the idempotency key so a replay returns the same vault.
+      if (idempotencyKey) {
+        this.idempotencyCache.set(idempotencyKey, vaultId);
+      }
 
       return route.fulfill({
         status: 201,

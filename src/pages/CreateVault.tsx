@@ -76,6 +76,8 @@ export default function CreateVault() {
     addMilestone,
     removeMilestone,
     moveMilestone,
+    autoSplitMilestones,
+    prefillDueDates,
     submit: handleSubmit,
   } = useCreateVaultForm(submissionUncertain);
   const {
@@ -856,11 +858,14 @@ export default function CreateVault() {
                 setDeadline(value);
                 setSelectedPreset(null);
                 setErrors((current) => ({ ...current, deadline: undefined }));
+                prefillDueDates(value);
               }}
               onPresetSelect={(preset) => {
-                setDeadline(computeFutureDeadline(getPresetDays(preset)));
+                const newDeadline = computeFutureDeadline(getPresetDays(preset));
+                setDeadline(newDeadline);
                 setSelectedPreset(preset);
                 setErrors((current) => ({ ...current, deadline: undefined }));
+                prefillDueDates(newDeadline);
               }}
             />
             <DestinationsSection
@@ -892,10 +897,12 @@ export default function CreateVault() {
               errors={errors.milestones}
               titleRefs={milestoneTitleRefs}
               criteriaRefs={milestoneCriteriaRefs}
+              vaultAmount={amount}
               onUpdate={updateMilestone}
               onMove={moveMilestone}
               onRemove={removeMilestone}
               onAdd={addMilestone}
+              onAutoSplit={autoSplitMilestones}
             />
             <EvidenceUpload value={evidenceUrl ?? ""} onChange={setEvidenceUrl} />
             {isApiEnabled() && (

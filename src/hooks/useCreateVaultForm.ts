@@ -17,6 +17,7 @@ import {
 } from "../utils/createVaultDraft";
 import { registerNavigationGuard } from "../utils/navigationGuard";
 import type { MilestoneFormRow } from "../components/CreateVaultSections";
+import { autoSplitUsdc, evenlySpacedDates } from "../utils/allocation";
 
 const DRAFT_WRITE_DELAY_MS = 500;
 
@@ -25,6 +26,8 @@ function createMilestoneRow(index: number): MilestoneFormRow {
     id: `milestone-${Date.now()}-${index}`,
     title: index === 0 ? "Milestone 1" : "",
     criteria: index === 0 ? "Default milestone criteria" : "",
+    amount: "",
+    dueDate: "",
   };
 }
 
@@ -53,6 +56,8 @@ export function useCreateVaultForm(submissionUncertain = false) {
         id: `milestone-${Date.now()}-${index}`,
         title: milestone.title,
         criteria: milestone.criteria,
+        amount: "",
+        dueDate: "",
       }));
     }
     return [createMilestoneRow(0)];
@@ -79,7 +84,9 @@ export function useCreateVaultForm(submissionUncertain = false) {
     milestones.some(
       (milestone, index) =>
         milestone.title !== baselineMilestones[index].title ||
-        milestone.criteria !== baselineMilestones[index].criteria,
+        milestone.criteria !== baselineMilestones[index].criteria ||
+        (milestone.amount ?? "") !== "" ||
+        (milestone.dueDate ?? "") !== "",
     );
   const hasUnsavedChanges = isDirty && !submissionUncertain;
 
@@ -106,7 +113,12 @@ export function useCreateVaultForm(submissionUncertain = false) {
           deadline,
           successAddress,
           failureAddress,
-          milestones: milestones.map(({ title, criteria }) => ({ title, criteria })),
+          milestones: milestones.map(({ title, criteria, amount: mAmt, dueDate }) => ({
+            title,
+            criteria,
+            ...(mAmt ? { amount: mAmt } : {}),
+            ...(dueDate ? { dueDate } : {}),
+          })),
           evidenceUrl,
         }),
       );
@@ -157,6 +169,8 @@ export function useCreateVaultForm(submissionUncertain = false) {
         id: `milestone-${Date.now()}-${index}`,
         title: milestone.title,
         criteria: milestone.criteria,
+        amount: milestone.amount ?? "",
+        dueDate: milestone.dueDate ?? "",
       })),
     );
     setEvidenceUrl(restored.evidenceUrl);
@@ -204,9 +218,36 @@ export function useCreateVaultForm(submissionUncertain = false) {
     setErrors((current) => ({ ...current, milestones: undefined }));
   };
 
+  /** Distribute the vault total evenly across milestones using integer-stroop math. */
+  const autoSplitMilestones = () => {
+    if (!amount || milestones.length === 0) return;
+    const splits = autoSplitUsdc(amount, milestones.length);
+    setMilestones((current) =>
+      current.map((m, i) => ({ ...m, amount: splits[i] ?? "" })),
+    );
+    clearMilestoneErrors();
+  };
+
+  /**
+   * Pre-fill due dates by spacing them evenly between now and the deadline.
+   * Only fires when the user has not manually edited any due date on a row.
+   */
+  const prefillDueDates = (newDeadline: string) => {
+    setMilestones((current) => {
+      const anyUserEdited = current.some((m) => (m.dueDate ?? "") !== "");
+      if (anyUserEdited) return current;
+      const dates = evenlySpacedDates(new Date().toISOString(), newDeadline, current.length);
+      if (dates.length === 0) return current;
+      return current.map((m, i) => ({
+        ...m,
+        dueDate: dates[i] ? new Date(dates[i]).toISOString().slice(0, 16) : m.dueDate,
+      }));
+    });
+  };
+
   const updateMilestone = (
     id: string,
-    field: keyof CreateVaultMilestoneInput,
+    field: keyof CreateVaultMilestoneInput | "amount" | "dueDate",
     value: string,
   ) => {
     setMilestones((current) =>
@@ -218,7 +259,10 @@ export function useCreateVaultForm(submissionUncertain = false) {
   };
 
   const addMilestone = () => {
-    setMilestones((current) => [...current, createMilestoneRow(current.length)]);
+    setMilestones((current) => [
+      ...current,
+      { ...createMilestoneRow(current.length), amount: "", dueDate: "" },
+    ]);
     clearMilestoneErrors();
   };
 
@@ -311,6 +355,8 @@ export function useCreateVaultForm(submissionUncertain = false) {
     addMilestone,
     removeMilestone,
     moveMilestone,
+    autoSplitMilestones,
+    prefillDueDates,
     submit,
   };
 }

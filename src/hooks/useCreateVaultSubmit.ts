@@ -21,6 +21,7 @@ import {
 import { isValidStellarAddress } from "../utils/stellarAddress";
 import { toUtcIso } from "../utils/format";
 import { logger } from "../utils/logger";
+import { createReferenceId } from "../utils/referenceId";
 import type { Vault } from "../types/vault";
 import type { MilestoneFormRow } from "../components/CreateVaultSections";
 import type { BalanceStatus, WalletNetwork } from "../context/WalletContext";
@@ -111,6 +112,7 @@ export function useCreateVaultSubmit({
   const addressRef = useRef(address);
   const reconciliationControllerRef = useRef<AbortController | null>(null);
   const uncertainCreateRef = useRef<PendingCreate | null>(null);
+  const submissionKeyRef = useRef<string | null>(null);
   addressRef.current = address;
 
   useEffect(() => {
@@ -161,7 +163,8 @@ export function useCreateVaultSubmit({
             setSubmissionUncertain(false);
             setOutcome("success");
             setStatus("done");
-            // The vault exists, so this wallet's draft is done with.
+            // Definitive success — clear draft and key.
+            submissionKeyRef.current = null;
             clearDraft(pendingCreate.creator);
             navigate(`/vaults/${matches[0].id}`);
             return;
@@ -275,6 +278,14 @@ export function useCreateVaultSubmit({
       setReconciliationState(null);
       setMatchingVaults([]);
 
+      // Generate an idempotency key once per logical attempt. The key is kept
+      // across retries on unknown outcomes (so the backend deduplicates) and
+      // regenerated only after a definitive outcome (success or rejected).
+      if (!submissionKeyRef.current) {
+        submissionKeyRef.current = createReferenceId();
+      }
+      const idempotencyKey = submissionKeyRef.current;
+
       const normalizedEvidence = evidenceUrl
         ? normalizeEvidenceUrl(evidenceUrl) ?? undefined
         : undefined;
@@ -296,10 +307,13 @@ export function useCreateVaultSubmit({
           verifierAddress: verifierAddress.trim(),
           successAddress,
           failureAddress,
-          milestones: milestones.map(({ title, criteria }, index) => ({
+          idempotencyKey,
+          milestones: milestones.map(({ title, criteria, amount: mAmt, dueDate }, index) => ({
             title,
             description: criteria,
             criteria,
+            ...(mAmt && mAmt.trim() ? { amount: mAmt.trim() } : {}),
+            ...(dueDate && dueDate.trim() ? { dueDate: dueDate.trim() } : {}),
             ...(index === 0 && !apiEnabled && normalizedEvidence
               ? { evidenceUrl: normalizedEvidence }
               : {}),
@@ -312,6 +326,8 @@ export function useCreateVaultSubmit({
 
         // The vault exists, so this wallet's draft is done with. An unknown
         // outcome (below) keeps it: the user may need to retry after checking.
+        // Clear the idempotency key too, so a fresh submit gets a new one.
+        submissionKeyRef.current = null;
         clearDraft(address);
         isSubmittingRef.current = false;
         setIsSubmitting(false);
@@ -335,6 +351,8 @@ export function useCreateVaultSubmit({
         if (err instanceof ApiError && classifyCreateError(err) === "rejected") {
           const apiError = err;
           logger.warn("Vault creation was rejected by the API");
+          // Definitive rejection — regenerate the key for the next attempt.
+          submissionKeyRef.current = null;
           setValidationMessages(
             [apiError.serverError, ...apiError.details].filter(
               (message): message is string => Boolean(message),
@@ -408,6 +426,7 @@ export function useCreateVaultSubmit({
     reconciliationControllerRef.current?.abort();
     reconciliationControllerRef.current = null;
     uncertainCreateRef.current = null;
+    submissionKeyRef.current = null;
     isSubmittingRef.current = false;
     setIsSubmitting(false);
     setError(null);
