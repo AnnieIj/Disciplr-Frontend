@@ -8,12 +8,12 @@ export const choosingDestinationsArticle: HelpArticle = {
   keywords: ['destinations', 'success', 'failure', 'beneficiary', 'penalty', 'payout'],
   body: `When setting up a vault, you must specify clear destinations for both positive outcome and failure scenarios.
 
-### Success Destination
+## Success Destination
 If your milestone is verified before the deadline, 100% of the locked principal returns to this address.
 - By default, your connected wallet address is pre-filled.
 - Alternatively, you can route successful completions to a savings account or a collaborative multi-sig.
 
-### Failure Destination
+## Failure Destination
 If the deadline expires without valid verification, the locked funds are disbursed according to your penalty rules.
 - **Charity or Public Good**: Send funds directly to a verified nonprofit Stellar address.
 - **Burn Address**: Permanently remove the staked tokens to enforce skin-in-the-game accountability.

@@ -1,3 +1,4 @@
+import { useLocale, useT } from "../../i18n";
 import { useState } from "react";
 import { CountdownDeadline } from "../CountdownDeadline";
 import { StatusChip } from "../StatusChip";
@@ -24,6 +25,8 @@ export interface VaultTimelineCardProps {
 }
 
 export function VaultTimelineCard({ vault, isActive }: VaultTimelineCardProps) {
+  const t = useT();
+  const { locale } = useLocale();
   const progress = timelineProgress(vault.createdAt, vault.deadline);
   const canExportDeadline = isValidIcsDeadline(vault.deadline);
   const [alarmPreference, setAlarmPreference] =
@@ -41,18 +44,23 @@ export function VaultTimelineCard({ vault, isActive }: VaultTimelineCardProps) {
   return (
     <VaultCard className="vault-card--spaced">
       <Text role="caption" as="div" className="vault-section-heading">
-        Status Timeline
+        {t("vault.detail.timeline")}
       </Text>
       <VaultProgressBar
         value={progress}
-        label={`${vault.name} timeline progress`}
+        label={t("vault.detail.timelineProgress", { name: vault.name })}
         showValue={false}
       />
       <VaultLifecycle status={vault.status} />
       <div className="vault-timeline__meta">
         <Text role="caption" as="span" className="vault-timeline__muted">
-          Created {formatDate(vault.createdAt)}
+          {t("vault.detail.createdDate", { date: formatDate(vault.createdAt, undefined, locale) })}
         </Text>
+        {vault.cancelledAt ? (
+          <Text role="caption" as="span" className="vault-timeline__muted">
+            Cancelled {formatDate(vault.cancelledAt)}
+          </Text>
+        ) : null}
         {isActive ? (
           <CountdownDeadline deadline={vault.deadline} />
         ) : (
@@ -60,29 +68,29 @@ export function VaultTimelineCard({ vault, isActive }: VaultTimelineCardProps) {
         )}
         <div className="vault-timeline__deadline-group">
           <Text role="caption" as="span" className="vault-timeline__muted">
-            Deadline {formatDate(vault.deadline)}
+            {t("vault.detail.deadlineDate", { date: formatDate(vault.deadline, undefined, locale) })}
           </Text>
           {canExportDeadline ? (
             <div className="vault-timeline__calendar-controls">
               <select
-                aria-label="Alarm preference"
+                aria-label={t("vault.detail.alarm")}
                 value={alarmPreference}
                 onChange={(e) =>
                   setAlarmPreference(e.target.value as AlarmPreference)
                 }
                 className="vault-timeline__alarm-select"
               >
-                <option value="both">Alarms: 1 day & 1 hour</option>
-                <option value="1day">1 day before</option>
-                <option value="1hour">1 hour before</option>
-                <option value="none">No alarms</option>
+                <option value="both">{t("vault.detail.alarmsBoth")}</option>
+                <option value="1day">{t("vault.detail.alarmDay")}</option>
+                <option value="1hour">{t("vault.detail.alarmHour")}</option>
+                <option value="none">{t("vault.detail.alarmNone")}</option>
               </select>
               <button
                 type="button"
                 onClick={handleCalendarExport}
                 className="vault-btn"
               >
-                Add to calendar
+                {t("vault.detail.calendar")}
               </button>
             </div>
           ) : null}

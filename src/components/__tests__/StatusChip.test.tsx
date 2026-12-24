@@ -3,6 +3,8 @@ import { render, screen } from '@testing-library/react';
 import { vi } from 'vitest';
 import { StatusChip, ChipStatus } from '../StatusChip';
 import { logger } from '../../utils/logger';
+import { LocaleProvider } from '../../i18n';
+import { es } from '../../i18n/es';
 import '@testing-library/jest-dom';
 
 describe('StatusChip Component', () => {
@@ -57,11 +59,11 @@ describe('StatusChip Component', () => {
     unmountLg();
   });
 
-  it('renders raw status string and warns on unknown status', () => {
+  it('renders a translated neutral label and warns on unknown status', () => {
     const warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => {});
     render(<StatusChip status={'unknown_status' as unknown as ChipStatus} />);
-    const chip = screen.getByLabelText('unknown_status');
-    expect(chip).toHaveTextContent('unknown_status');
+    const chip = screen.getByLabelText('Unknown');
+    expect(chip).toHaveTextContent('Unknown');
     expect(chip).toHaveStyle({ color: 'var(--muted)' });
     expect(warnSpy).toHaveBeenCalledWith(
       expect.stringContaining('unknown_status')
@@ -69,11 +71,11 @@ describe('StatusChip Component', () => {
     warnSpy.mockRestore();
   });
 
-  it('renders unmapped runtime status like pending with raw string', () => {
+  it('renders unmapped runtime status like pending with the neutral label', () => {
     const warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => {});
     render(<StatusChip status={'pending' as unknown as ChipStatus} />);
-    const chip = screen.getByLabelText('pending');
-    expect(chip).toHaveTextContent('pending');
+    const chip = screen.getByLabelText('Unknown');
+    expect(chip).toHaveTextContent('Unknown');
     expect(chip).not.toHaveTextContent('Cancelled');
     expect(warnSpy).toHaveBeenCalledWith(
       expect.stringContaining('pending')
@@ -126,5 +128,15 @@ describe('StatusChip Component', () => {
     render(<StatusChip status="pending_validation" label="Awaiting review" />);
     const chip = screen.getByLabelText('Awaiting review');
     expect(chip).not.toHaveAttribute('tabIndex');
+  });
+
+  it('renders status labels in Spanish', () => {
+    render(
+      <LocaleProvider initialLocale="es" catalogs={{ es }}>
+        <StatusChip status="pending_validation" />
+      </LocaleProvider>,
+    );
+
+    expect(screen.getByLabelText('Pendiente de validación')).toBeInTheDocument();
   });
 });

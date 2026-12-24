@@ -1,9 +1,12 @@
+import { useT } from "../../i18n";
+import { formatVaultActionDenyReason } from "../../i18n/vaultDetail";
 import { Text } from "../Text";
-import type { VaultActionAuth } from "../../utils/vaultState";
+import type { VaultAction, VaultActionAuth } from "../../utils/vaultState";
 import "./vaultDetail.css";
 
 export interface ActionButtonProps {
   label: string;
+  action: VaultAction;
   color: string;
   auth: VaultActionAuth;
   disabled?: boolean;
@@ -12,11 +15,13 @@ export interface ActionButtonProps {
 
 export function ActionButton({
   label,
+  action,
   color,
   auth,
   disabled = false,
   onClick,
 }: ActionButtonProps) {
+  const t = useT();
   const isDisabled = !auth.allowed || disabled;
 
   return (
@@ -33,7 +38,7 @@ export function ActionButton({
       </button>
       {!auth.allowed && auth.reasons.length > 0 && (
         <Text role="caption" as="span" className="vault-action-button__reason">
-          {auth.reasons[0]}
+          {formatVaultActionDenyReason(t, auth.reasons[0], action)}
         </Text>
       )}
     </span>

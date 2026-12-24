@@ -87,7 +87,7 @@ describe('GoalsSection', () => {
       expect(
         screen.getByText('Enter a value between 0 and 100.'),
       ).toBeInTheDocument();
-      expect(screen.getByText('Goal: -')).toBeInTheDocument();
+      expect(screen.getByText('Goal: —')).toBeInTheDocument();
       expect(
         document.getElementById('goal-rate-status'),
       ).not.toHaveTextContent('✓ Goal achieved!');
@@ -108,7 +108,7 @@ describe('GoalsSection', () => {
     expect(
       screen.getByText('Enter a value between 0 and 1000000000.'),
     ).toBeInTheDocument();
-    expect(screen.getByText('Goal: -')).toBeInTheDocument();
+    expect(screen.getByText('Goal: —')).toBeInTheDocument();
     expect(screen.queryByTestId('goal-capital-marker')).not.toBeInTheDocument();
   });
 
@@ -217,6 +217,6 @@ describe('GoalsSection', () => {
     renderGoals({ goalRate: '' });
 
     expect(screen.getByText('Enter a target value.')).toBeInTheDocument();
-    expect(screen.getByText('Goal: -')).toBeInTheDocument();
+    expect(screen.getByText('Goal: —')).toBeInTheDocument();
   });
 });

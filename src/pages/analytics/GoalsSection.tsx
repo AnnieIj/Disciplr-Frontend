@@ -5,11 +5,9 @@ import { formatCurrency, formatPercentage } from '../../utils/analyticsKpis'
 import { safePercent, parseGoalInput } from '../analyticsValidation'
 import { formatPercent, formatUsdc } from '../../utils/format'
 import { useT } from '../../i18n'
+import { CAPITAL_GOAL_BOUNDS, RATE_GOAL_BOUNDS } from '../../utils/analyticsGoals'
 import type { AnalyticsSeriesColors } from '../analyticsTheme'
 import { Card, SectionTitle } from './AnalyticsPrimitives'
-
-const RATE_GOAL_BOUNDS = { min: 0, max: 100 }
-const CAPITAL_GOAL_BOUNDS = { min: 0, max: 1_000_000_000 }
 
 export type GoalsSectionProps = {
   kpis: KpiMetrics
@@ -18,6 +16,8 @@ export type GoalsSectionProps = {
   goalCapital: string
   onGoalRateChange: (value: string) => void
   onGoalCapitalChange: (value: string) => void
+  onGoalsBlur: () => void
+  onResetGoals: () => void
 }
 
 export function GoalsSection({
@@ -27,6 +27,8 @@ export function GoalsSection({
   goalCapital,
   onGoalRateChange,
   onGoalCapitalChange,
+  onGoalsBlur,
+  onResetGoals,
 }: GoalsSectionProps) {
   const t = useT()
   // Invariant: goal progress is only evaluated against a finite, in-range goal.
@@ -54,6 +56,7 @@ export function GoalsSection({
         <div className="goals-header">
           <Flag size={17} color="var(--accent)" />
           <span className="goals-title">{t('analytics.goals.subtitle')}</span>
+          <button type="button" className="goals-reset" onClick={onResetGoals}>Reset goals</button>
         </div>
         <div className="bench-grid bench-grid--goals">
           {/* Success Rate Goal */}
@@ -68,6 +71,7 @@ export function GoalsSection({
               aria-invalid={rateGoal.error ? true : undefined}
               aria-describedby="goal-rate-status"
               onChange={(e) => onGoalRateChange(e.target.value)}
+              onBlur={onGoalsBlur}
             />
             <div className="goal-progress">
               <div className="goal-head">
@@ -117,15 +121,13 @@ export function GoalsSection({
                 {rateGoal.error
                   ? rateGoal.error
                   : rateGoalMet
-                    ? '✓ Goal achieved!'
-                    : `${((rateGoal.value ?? 0) - kpis.averageSuccessRate).toFixed(1)}% to go`}
-                  ? t('analytics.goals.achieved')
-                  : t('analytics.goals.toGo', {
-                      value: formatPercent(
-                        (rateGoal.value ?? 90) - kpis.averageSuccessRate,
-                        1,
-                      ),
-                    })}
+                    ? t('analytics.goals.achieved')
+                    : t('analytics.goals.toGo', {
+                        value: formatPercent(
+                          (rateGoal.value ?? 0) - kpis.averageSuccessRate,
+                          1,
+                        ),
+                      })}
               </div>
             </div>
           </div>
@@ -141,6 +143,7 @@ export function GoalsSection({
               aria-invalid={capitalGoal.error ? true : undefined}
               aria-describedby="goal-capital-status"
               onChange={(e) => onGoalCapitalChange(e.target.value)}
+              onBlur={onGoalsBlur}
             />
             <div className="goal-progress">
               <div className="goal-head">
@@ -190,14 +193,12 @@ export function GoalsSection({
                 {capitalGoal.error
                   ? capitalGoal.error
                   : capitalGoalMet
-                    ? '✓ Goal achieved!'
-                    : `$${formatUsdc((capitalGoal.value ?? 0) - kpis.totalCapital)} to go`}
-                  ? t('analytics.goals.achieved')
-                  : t('analytics.goals.toGo', {
-                      value: `$${formatUsdc(
-                        (capitalGoal.value ?? 5000) - kpis.totalCapital,
-                      )}`,
-                    })}
+                    ? t('analytics.goals.achieved')
+                    : t('analytics.goals.toGo', {
+                        value: `$${formatUsdc(
+                          (capitalGoal.value ?? 0) - kpis.totalCapital,
+                        )}`,
+                      })}
               </div>
             </div>
           </div>

@@ -1,3 +1,6 @@
+import { LocaleProvider } from '../../i18n';
+import { es } from '../../i18n/es';
+import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
@@ -122,5 +125,32 @@ describe('VaultDetail public view (unauthenticated)', () => {
     // Actions should now appear
     expect(screen.getByRole('link', { name: /Duplicate Vault/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Cancel Vault/i })).toBeInTheDocument();
+  });
+});
+
+
+describe('VaultDetail Spanish locale', () => {
+  it('renders /vaults/1, action names, and confirmation in Spanish', async () => {
+    mockWalletState = {
+      address: 'GBVZ3KQKM4XNQPBEZMXPOLKQKM4XNQPBEZMXPOLKQK7L',
+      network: 'TESTNET', isConnecting: false, connectDemo: mockConnectDemo,
+      sessionStatus: 'authenticated',
+    };
+    render(
+      <LocaleProvider initialLocale="es" catalogs={{ es }}>
+        <MemoryRouter initialEntries={['/vaults/1']}>
+          <Routes><Route path="/vaults/:id" element={<VaultDetail />} /></Routes>
+        </MemoryRouter>
+      </LocaleProvider>,
+    );
+    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('Alpha Vault');
+    expect(screen.getByText('Historial de transacciones')).toBeInTheDocument();
+    expect(screen.getByText('Información de la bóveda')).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Ciclo de vida de la bóveda' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Validar hito' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Ampliar plazo' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Validate Milestone' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Cancelar bóveda' }));
+    expect(screen.getByRole('dialog')).toHaveTextContent('¿Seguro que quieres cancelar esta bóveda?');
   });
 });

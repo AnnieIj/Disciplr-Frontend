@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { useParams, Link, useSearchParams } from "react-router-dom";
 import { Text } from "../components/Text";
 import Skeleton from "../components/Skeleton";
@@ -17,7 +17,11 @@ import { truncateMiddle } from "../utils/truncate";
 import { formatUsdc } from "../utils/format";
 import { computeTxTotals } from "../utils/txTotals";
 import { paginate } from "../utils/paginate";
-import { readValidationHistoryPageSize } from "../utils/pageSizePref";
+import {
+  VAULT_TRANSACTIONS_PAGE_SIZE_OPTIONS,
+  persistVaultTransactionsPageSize,
+  readVaultTransactionsPageSize,
+} from "../utils/pageSizePref";
 import {
   sortTransactions,
   type TransactionSortDir,
@@ -77,7 +81,8 @@ export default function VaultTransactions() {
   const [transactions, setTransactions] = useState<VaultTransaction[]>([]);
   const [notFound, setNotFound] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [pageSize] = useState(() => readValidationHistoryPageSize());
+  const [pageSize, setPageSize] = useState(() => readVaultTransactionsPageSize());
+  const pageSizeSelectId = `${useId()}-vault-tx-page-size`;
   const [exportStatus, setExportStatus] = useState("");
   const [sortAnnouncement, setSortAnnouncement] = useState("");
 
@@ -143,6 +148,17 @@ export default function VaultTransactions() {
       setSearchParams(next, { replace: true });
     },
     [searchParams, setSearchParams],
+  );
+
+  const handlePageSizeChange = useCallback(
+    (rawSize: number) => {
+      const nextSize = persistVaultTransactionsPageSize(rawSize);
+      const firstVisibleIndex = (pagination.currentPage - 1) * pageSize;
+      const nextPage = Math.floor(firstVisibleIndex / nextSize) + 1;
+      setPageSize(nextSize);
+      goToPage(nextPage);
+    },
+    [pagination.currentPage, pageSize, goToPage],
   );
 
   // Keep ?page within range when the list shrinks or the sort order changes.
@@ -349,7 +365,9 @@ export default function VaultTransactions() {
           }}
         >
           <Text role="body" as="p" style={{ color: "var(--muted)", margin: 0 }}>
-            No transactions found for this vault.
+            {transactions.length === 0
+              ? "No transactions found for this vault."
+              : "No transactions match these filters."}
           </Text>
         </div>
       ) : (
@@ -466,15 +484,51 @@ export default function VaultTransactions() {
             </table>
           </div>
 
-          {pagination.pageCount > 1 && (
-            <div style={{ marginTop: 24 }}>
+          <div
+            style={{
+              marginTop: 24,
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "center",
+              justifyContent: pagination.pageCount > 1 ? "space-between" : "flex-end",
+              gap: "1rem",
+            }}
+          >
+            {pagination.pageCount > 1 && (
               <Pagination
                 pagination={pagination}
                 onPageChange={goToPage}
                 ariaLabel="Vault transaction pagination"
               />
+            )}
+            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+              <label
+                htmlFor={pageSizeSelectId}
+                style={{ color: "var(--muted)", fontSize: 13 }}
+              >
+                Page size
+              </label>
+              <select
+                id={pageSizeSelectId}
+                value={pageSize}
+                onChange={(event) => handlePageSizeChange(Number(event.target.value))}
+                style={{
+                  background: "var(--surface)",
+                  color: "var(--text)",
+                  border: "1px solid var(--border)",
+                  borderRadius: "var(--radius)",
+                  padding: "0.4rem 0.65rem",
+                  fontSize: 13,
+                }}
+              >
+                {VAULT_TRANSACTIONS_PAGE_SIZE_OPTIONS.map((size) => (
+                  <option key={size} value={size}>
+                    {size} per page
+                  </option>
+                ))}
+              </select>
             </div>
-          )}
+          </div>
         </>
       )}
     </div>

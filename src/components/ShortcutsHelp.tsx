@@ -70,7 +70,7 @@ export function ShortcutsHelp({ shortcuts, isOpen: controlledIsOpen, onClose }: 
       ariaDescribedBy={descId}
       contentClassName="modal-content-default rounded-xl max-w-md w-full overflow-hidden flex flex-col"
     >
-      <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200 dark:border-gray-700">
+      <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--border)]">
         <Text role="subtitle" as="h2" id={titleId}>
           Keyboard Shortcuts
         </Text>
@@ -78,7 +78,7 @@ export function ShortcutsHelp({ shortcuts, isOpen: controlledIsOpen, onClose }: 
           type="button"
           aria-label="Close keyboard shortcuts"
           onClick={() => (onClose ? onClose() : setInternalIsOpen(false))}
-          className="text-gray-500 hover:text-gray-700 dark:hover:text-gray-300 rounded-md p-1 transition-colors"
+          className="text-[var(--muted)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring-color)] focus-visible:ring-offset-2 rounded-md p-1 transition-colors"
         >
           <X size={20} aria-hidden="true" />
         </button>
@@ -86,7 +86,7 @@ export function ShortcutsHelp({ shortcuts, isOpen: controlledIsOpen, onClose }: 
 
       <div className="px-6 py-4" id={descId}>
         {displayShortcuts.length === 0 ? (
-          <Text role="body" as="p" className="text-gray-500">
+          <Text role="body" as="p" className="text-[var(--muted)]">
             No shortcuts registered.
           </Text>
         ) : (
@@ -95,10 +95,10 @@ export function ShortcutsHelp({ shortcuts, isOpen: controlledIsOpen, onClose }: 
               {displayShortcuts.map(({ key, description }: ShortcutEntry) => (
                 <tr
                   key={key}
-                  className="border-b border-gray-100 dark:border-gray-700 last:border-0"
+                  className="border-b border-[var(--border)] last:border-0"
                 >
                   <td className="py-2 pr-6 w-24">
-                    <kbd className="inline-flex items-center px-2 py-1 rounded bg-gray-100 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 font-mono text-sm">
+                    <kbd className="kbd">
                       {key}
                     </kbd>
                   </td>

@@ -101,11 +101,11 @@ describe('FundReleaseStatus', () => {
       },
       {
         status: 'cancelled',
-        expectedRegionName: 'Fund settlement status: Funds redirected',
-        expectedHeading: 'Funds redirected',
-        expectedDescription: /USDC was redirected to the failure destination\./i,
+        expectedRegionName: 'Fund settlement status: Funds returned',
+        expectedHeading: 'Funds returned',
+        expectedDescription: /USDC was returned to the creator/i,
         expectsLink: true,
-        expectedDestination: BASE_VAULT.failureAddress,
+        expectedDestination: BASE_VAULT.creatorAddress,
       },
     ];
 

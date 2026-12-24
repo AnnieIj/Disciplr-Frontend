@@ -5,6 +5,9 @@ const {
   mockListPendingValidations,
   mockGetMilestoneApprovalStatus,
   mockSubmitMilestoneApproval,
+  mockSubmitBulkVerifications,
+  mockListValidationHistory,
+  mockInvalidateValidationHistoryCache,
 } = vi.hoisted(() => ({
   mockSubmitValidation: vi.fn(),
   mockListPendingValidations: vi.fn(),
@@ -12,6 +15,7 @@ const {
   mockInvalidateValidationHistoryCache: vi.fn(),
   mockGetMilestoneApprovalStatus: vi.fn(),
   mockSubmitMilestoneApproval: vi.fn(),
+  mockSubmitBulkVerifications: vi.fn(),
 }));
 
 vi.mock("../../services/vaultService", () => ({
@@ -23,10 +27,19 @@ vi.mock("../../services/vaultService", () => ({
   submitMilestoneApproval: mockSubmitMilestoneApproval,
 }));
 
+vi.mock("../../services/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../services/api")>();
+  return {
+    ...actual,
+    apiSubmitBulkVerifications: mockSubmitBulkVerifications,
+  };
+});
+
 import {
   getInitialVerifierQueueState,
   useVerifierStore,
   type ValidationTask,
+  __setDecisionUndoMsForTests,
 } from "../Store";
 import { initialPending } from "../../fixtures/validations";
 import { __resetSessionForTests, __setSessionForTests } from "../sessionBoundary";
@@ -54,9 +67,15 @@ describe("verifier store — API mode", () => {
     mockInvalidateValidationHistoryCache.mockReset();
     mockGetMilestoneApprovalStatus.mockReset();
     mockSubmitMilestoneApproval.mockReset();
+    mockSubmitBulkVerifications.mockReset();
     mockSubmitValidation.mockResolvedValue(undefined);
     mockListPendingValidations.mockResolvedValue([]);
     mockListValidationHistory.mockResolvedValue([]);
+    // Bulk: default to per-item success (tests that use bulk set their own mock)
+    mockSubmitBulkVerifications.mockImplementation(
+      (items: { milestoneId: string }[]) =>
+        Promise.resolve(items.map((item) => ({ milestoneId: item.milestoneId, ok: true }))),
+    );
     __resetSessionForTests();
     mockGetMilestoneApprovalStatus.mockResolvedValue({
       approvedCount: 0,
@@ -167,9 +186,10 @@ describe("verifier store — API mode", () => {
   });
 
   it("returns per-item outcomes and rolls back only failed batch decisions", async () => {
-    mockSubmitValidation.mockImplementation((input: { id: string }) =>
-      input.id === "b" ? Promise.reject(new Error("HTTP 409 Conflict")) : Promise.resolve(),
-    );
+    mockSubmitBulkVerifications.mockResolvedValueOnce([
+      { milestoneId: "m-a", ok: true },
+      { milestoneId: "m-b", ok: false, error: "HTTP 409 Conflict" },
+    ]);
 
     const outcomes = await useVerifierStore.getState().batchApprove(["a", "b"], "note");
 
@@ -182,14 +202,15 @@ describe("verifier store — API mode", () => {
     expect(state.pendingValidations[0]).toMatchObject({ id: "b", status: "pending" });
     expect(state.pendingValidations[0].decidedAt).toBeUndefined();
     expect(state.validationHistory.map((item) => item.id)).toEqual(["a"]);
-    expect(mockSubmitValidation).toHaveBeenCalledTimes(2);
-    expect(mockSubmitValidation).toHaveBeenCalledWith({
-      id: "a",
-      vaultId: "vault-a",
+    // Bulk was called once; the per-item endpoint was NOT called.
+    expect(mockSubmitBulkVerifications).toHaveBeenCalledTimes(1);
+    expect(mockSubmitValidation).not.toHaveBeenCalled();
+    const [items] = mockSubmitBulkVerifications.mock.calls[0] as [{ vaultId: string; milestoneId: string; decision: string; notes: string }[]];
+    expect(items[0]).toMatchObject({
+      vaultId:     "vault-a",
       milestoneId: "m-a",
-      decision: "approve",
-      notes: "note",
-      verifier: undefined,
+      decision:    "approve",
+      notes:       "note",
     });
   });
 

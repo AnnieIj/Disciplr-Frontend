@@ -437,11 +437,23 @@ describe("validateMilestones", () => {
   });
 
   it("accepts long criteria text without truncation", () => {
+    // criteria.tooLong is now enforced at MILESTONE_CRITERIA_MAX (500 chars)
     expect(
       validateMilestones([
         {
           title: "Final delivery",
           criteria: "A".repeat(1000),
+        },
+      ]),
+    ).toMatchObject({ rows: [{ criteria: { code: "milestone.criteria.tooLong" } }] });
+  });
+
+  it("accepts criteria text exactly at the limit", () => {
+    expect(
+      validateMilestones([
+        {
+          title: "Final delivery",
+          criteria: "A".repeat(500),
         },
       ]),
     ).toBeUndefined();

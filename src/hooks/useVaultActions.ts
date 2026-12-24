@@ -1,3 +1,4 @@
+import { useT, type MessageKey } from "../i18n";
 import { useCallback, useMemo, useState } from "react";
 import type { WalletNetwork } from "../context/WalletContext";
 import { submitVaultAction } from "../services/vaultService";
@@ -10,7 +11,7 @@ import {
   type VaultActionAuth,
 } from "../utils/vaultState";
 import type { Vault } from "../types/vault";
-import { mapActionError } from "./mapActionError";
+import { mapActionErrorKey } from "./mapActionError";
 
 export interface VaultActionModalConfig {
   title: string;
@@ -18,25 +19,25 @@ export interface VaultActionModalConfig {
   confirmLabel: string;
 }
 
-export const VAULT_ACTION_CONFIG: Record<VaultAction, VaultActionModalConfig> =
+export const VAULT_ACTION_CONFIG: Record<VaultAction, Record<keyof VaultActionModalConfig, MessageKey>> =
   {
     validate_milestone: {
-      title: "Validate Milestone",
+      title: "vault.detail.validate",
       message:
-        "Are you sure you want to validate the current milestone? This will trigger an on-chain transaction to advance the vault. This action cannot be undone.",
-      confirmLabel: "Validate",
+        "vault.detail.validateMessage",
+      confirmLabel: "vault.detail.confirmValidate",
     },
     extend_deadline: {
-      title: "Extend Deadline",
+      title: "vault.detail.extend",
       message:
-        "Are you sure you want to extend the vault deadline? The new deadline must be confirmed by all relevant parties before taking effect.",
-      confirmLabel: "Extend",
+        "vault.detail.extendMessage",
+      confirmLabel: "vault.detail.confirmExtend",
     },
     cancel_vault: {
-      title: "Cancel Vault",
+      title: "vault.detail.cancel",
       message:
-        "Are you sure you want to cancel this vault? Funds will be redirected to the failure destination address. This action cannot be undone.",
-      confirmLabel: "Cancel Vault",
+        "vault.detail.cancelMessage",
+      confirmLabel: "vault.detail.cancel",
     },
   };
 
@@ -62,9 +63,10 @@ export function useVaultActions(
   vault: Vault,
   { walletAddress, walletNetwork, onChanged }: UseVaultActionsOptions,
 ): UseVaultActionsResult {
+  const t = useT();
   const [activeAction, setActiveAction] = useState<VaultAction | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<MessageKey | null>(null);
 
   const authResults = useMemo(() => {
     const results = {} as Record<VaultAction, VaultActionAuth>;
@@ -106,7 +108,7 @@ export function useVaultActions(
       setActiveAction(null);
       onChanged?.();
     } catch (err) {
-      setActionError(mapActionError(err));
+      setActionError(mapActionErrorKey(err));
     } finally {
       setIsSubmitting(false);
     }
@@ -114,10 +116,14 @@ export function useVaultActions(
 
   return {
     activeAction,
-    activeActionConfig: activeAction ? VAULT_ACTION_CONFIG[activeAction] : null,
+    activeActionConfig: activeAction ? {
+      title: t(VAULT_ACTION_CONFIG[activeAction].title),
+      message: t(VAULT_ACTION_CONFIG[activeAction].message),
+      confirmLabel: t(VAULT_ACTION_CONFIG[activeAction].confirmLabel),
+    } : null,
     isSubmitting,
     isVaultActionPending: isSubmitting,
-    actionError,
+    actionError: actionError ? t(actionError) : null,
     authResults,
     handleActionClick,
     handleModalClose,

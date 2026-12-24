@@ -1,6 +1,7 @@
 import { vi, describe, beforeEach, test, expect } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { WalletConnectButton } from '../WalletConnectButton';
+import { LocaleProvider } from '../../../i18n';
 
 // 1. Mock context
 const walletState = vi.hoisted(() => ({
@@ -41,6 +42,14 @@ vi.mock('../WalletDropdown', () => ({
     ),
 }));
 
+function renderButton() {
+    return render(
+        <LocaleProvider initialLocale="en">
+            <WalletConnectButton />
+        </LocaleProvider>
+    );
+}
+
 describe('WalletConnectButton', () => {
     beforeEach(() => {
         walletState.address = null;
@@ -51,7 +60,7 @@ describe('WalletConnectButton', () => {
     });
 
     test('renders initial disconnected state correctly', () => {
-        render(<WalletConnectButton />);
+        renderButton();
         const btn = screen.getByText('Connect Wallet').closest('button');
         expect(btn).toBeInTheDocument();
         expect(btn).not.toHaveClass('connected');
@@ -59,15 +68,15 @@ describe('WalletConnectButton', () => {
     });
 
     test('opens modal when clicking Connect Wallet', () => {
-        render(<WalletConnectButton />);
+        renderButton();
         fireEvent.click(screen.getByText('Connect Wallet'));
         expect(screen.getByTestId('wallet-selection-modal')).toBeInTheDocument();
     });
 
     test('keeps connecting state recoverable by opening the wallet modal', () => {
         walletState.isConnecting = true;
-        render(<WalletConnectButton />);
-        const btn = screen.getByText('Connecting...').closest('button');
+        renderButton();
+        const btn = screen.getByText('Connecting…').closest('button');
         expect(btn).toBeInTheDocument();
         expect(btn).toHaveClass('connecting');
         fireEvent.click(btn!);
@@ -76,7 +85,7 @@ describe('WalletConnectButton', () => {
 
     test('renders error state correctly and logs telemetry', () => {
         walletState.error = 'Failed to connect';
-        render(<WalletConnectButton />);
+        renderButton();
         
         const btn = screen.getByText('Connection Failed').closest('button');
         expect(btn).toBeInTheDocument();
@@ -92,7 +101,7 @@ describe('WalletConnectButton', () => {
 
     test('opens modal when clicking error button', () => {
         walletState.error = 'Failed to connect';
-        render(<WalletConnectButton />);
+        renderButton();
         fireEvent.click(screen.getByText('Connection Failed'));
         expect(screen.getByTestId('wallet-selection-modal')).toBeInTheDocument();
     });
@@ -100,7 +109,7 @@ describe('WalletConnectButton', () => {
     test('renders connected state correctly (truncates address)', () => {
         walletState.address = 'GABCDEFGHIJKLMNOPQRSTUVWXYZ12345';
         walletState.network = 'TESTNET';
-        render(<WalletConnectButton />);
+        renderButton();
         
         const btn = screen.getByText('GABC...2345').closest('button');
         expect(btn).toBeInTheDocument();
@@ -110,7 +119,7 @@ describe('WalletConnectButton', () => {
 
     test('handles very short address safely (boundary case)', () => {
         walletState.address = 'ABC';
-        render(<WalletConnectButton />);
+        renderButton();
         expect(screen.getByText('ABC')).toBeInTheDocument();
     });
 
@@ -119,7 +128,7 @@ describe('WalletConnectButton', () => {
         // we should still display the connected state, not "Connection Failed".
         walletState.address = 'GABCD1234567890XYZ';
         walletState.error = 'Failed to fetch balance';
-        render(<WalletConnectButton />);
+        renderButton();
         
         expect(screen.getByText('GABC...0XYZ')).toBeInTheDocument();
         expect(screen.queryByText('Connection Failed')).not.toBeInTheDocument();
@@ -133,7 +142,7 @@ describe('WalletConnectButton', () => {
 
     test('opens and closes dropdown', () => {
         walletState.address = 'GABCDEFGHIJKLMNOPQRSTUVWXYZ12345';
-        render(<WalletConnectButton />);
+        renderButton();
         
         const btn = screen.getByText('GABC...2345').closest('button')!;
         
@@ -148,7 +157,7 @@ describe('WalletConnectButton', () => {
 
     test('closes dropdown when clicking outside', () => {
         walletState.address = 'GABCDEFGHIJKLMNOPQRSTUVWXYZ12345';
-        render(<WalletConnectButton />);
+        renderButton();
         
         // Open
         fireEvent.click(screen.getByText('GABC...2345').closest('button')!);
@@ -161,7 +170,7 @@ describe('WalletConnectButton', () => {
 
     test('switches wallet from dropdown', () => {
         walletState.address = 'GABCDEFGHIJKLMNOPQRSTUVWXYZ12345';
-        render(<WalletConnectButton />);
+        renderButton();
         
         // Open
         fireEvent.click(screen.getByText('GABC...2345').closest('button')!);

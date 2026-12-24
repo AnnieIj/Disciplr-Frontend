@@ -80,11 +80,15 @@ its request bodies, response fields, and retry/timeout policy.
 
 ```bash
 pnpm install
-cp .env.example .env     # VITE_API=https://disciplr-api.vercel.app/api
+cp .env.example .env     # offline fixtures by default
 pnpm run dev             # http://localhost:5173
 pnpm run build           # production build in dist/
 pnpm test                # vitest
 ```
+
+The [environment template](.env.example) documents all supported settings. Optional
+values are commented out; uncomment `VITE_API` in `.env` to use the public API,
+or leave it unset to use offline fixtures. Never put secrets in `VITE_*` values.
 
 ## Environment variables
 

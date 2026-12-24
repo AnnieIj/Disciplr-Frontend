@@ -113,7 +113,7 @@ export function RangePicker({
           aria-invalid={dateRangeError ? true : undefined}
           aria-describedby={dateRangeError ? 'custom-range-error' : undefined}
         />
-        {(customFrom || customTo) && (
+        {customRangeActive && (customFrom || customTo) && (
           <button className="action-btn analytics-clear-btn" onClick={onClearRange} aria-label={t('analytics.range.clearAria')}>
             {t('analytics.range.clear')}
           </button>
@@ -132,6 +132,7 @@ export function RangePicker({
       <button
         className={`toggle-btn${showComparison ? ' active' : ''}`}
         onClick={onToggleComparison}
+        aria-pressed={showComparison}
       >
         {showComparison ? '✓' : ''} {t('analytics.range.compare')}
       </button>

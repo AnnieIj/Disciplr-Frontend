@@ -501,7 +501,7 @@ export function detectSettlementAnomalies(vault: Vault): string[] {
 // ── Fund-release view building ────────────────────────────────────────────────
 
 export interface FundReleaseViewState {
-  outcome: "released" | "redirected" | "pending";
+  outcome: "released" | "redirected" | "returned" | "pending";
   destinationAddress?: string;
   amount: number;
   currency: string;
@@ -527,10 +527,22 @@ export function buildFundReleaseView(vault: Vault): FundReleaseViewState {
     };
   }
 
-  if (vault.status === "failed" || vault.status === "cancelled") {
+  if (vault.status === "failed") {
     return {
       outcome: "redirected",
       destinationAddress: vault.failureAddress,
+      amount: redirectTx?.amount ?? vault.amount,
+      currency: vault.currency,
+      transaction: redirectTx,
+    };
+  }
+
+  if (vault.status === "cancelled") {
+    // A creator cancellation returns locked funds to the creator; only a
+    // verifier failure redirects them to the failure destination.
+    return {
+      outcome: "returned",
+      destinationAddress: vault.creatorAddress,
       amount: redirectTx?.amount ?? vault.amount,
       currency: vault.currency,
       transaction: redirectTx,
@@ -564,9 +576,10 @@ export function isVaultAction(value: unknown): value is VaultAction {
 }
 
 /** Which vault action is permitted for which vault role, per execution mode.
- *  API mode mirrors the server's authorization (verifier-only for validate
- *  and cancel). Offline fixture mode keeps the legacy creator-or-verifier
- *  rules so local demos continue to work. */
+ *  API mode mirrors the server's authorization: the verifier may validate a
+ *  milestone and the creator may cancel the vault (`POST /vaults/:id/cancel`).
+ *  Offline fixture mode keeps the legacy creator-or-verifier rules so local
+ *  demos continue to work. */
 export type VaultActionMode = "api" | "offline";
 
 /** Current execution mode: "api" when VITE_API is configured, else offline fixtures. */
@@ -585,21 +598,31 @@ export interface EvalVaultActionAuthInput {
   mode?: VaultActionMode;
 }
 
+export type VaultActionDenyReason =
+  "wallet-required"
+  | "wallet-invalid"
+  | "offline"
+  | "api-unavailable"
+  | "settled"
+  | "no-pending-milestone"
+  | "unsupported"
+  | "wrong-mainnet"
+  | "wrong-testnet"
+  | "verifier-only"
+  | "creator-only"
+  | "creator-or-verifier";
+
 export interface VaultActionAuth {
   allowed: boolean;
-  reasons: string[];
+  reasons: VaultActionDenyReason[];
 }
 
-const ACTION_LABELS: Record<VaultAction, string> = {
-  validate_milestone: "validate this milestone",
-  extend_deadline: "extend this vault's deadline",
-  cancel_vault: "cancel this vault",
-};
 
 const SETTLED_STATUSES: readonly VaultStatus[] = ["completed", "failed", "cancelled"];
 
-/** Data-driven role rules. API mode matches the server, which authorises
- *  validate/fail (cancel) by the stored verifier only. Offline mode retains
+/** Data-driven role rules. API mode matches the server: the verifier
+ *  validates milestones, and cancellation is a creator action
+ *  (`POST /vaults/:id/cancel` is creator/admin only). Offline mode retains
  *  the historical creator-or-verifier behaviour for fixture demos. */
 export const VAULT_ACTION_ROLES: Record<
   VaultActionMode,
@@ -608,7 +631,7 @@ export const VAULT_ACTION_ROLES: Record<
   api: {
     validate_milestone: ["verifier"],
     extend_deadline: [],
-    cancel_vault: ["verifier"],
+    cancel_vault: ["creator"],
   },
   offline: {
     validate_milestone: ["creator", "verifier"],
@@ -634,39 +657,38 @@ export function evalVaultActionAuth({
   expectedNetwork,
   mode = "offline",
 }: EvalVaultActionAuthInput): VaultActionAuth {
-  const reasons: string[] = [];
-  const label = ACTION_LABELS[action];
+  const reasons: VaultActionDenyReason[] = [];
 
   if (!isNonEmptyString(walletAddress)) {
-    reasons.push("Connect your wallet to authorize this action.");
+    reasons.push("wallet-required");
   } else if (!isPlausibleStellarAddress(walletAddress)) {
-    reasons.push("The connected wallet address is invalid.");
+    reasons.push("wallet-invalid");
   }
 
   if (isApiEnabled()) {
     const connStatus = useConnectivityStore.getState().status;
     if (connStatus === 'offline') {
-      reasons.push("You are currently offline. Reconnect to perform actions.");
+      reasons.push("offline");
     } else if (connStatus === 'api-down') {
-      reasons.push("The Disciplr service is currently unavailable. Actions are disabled.");
+      reasons.push("api-unavailable");
     }
   }
 
   if (isNetworkMismatch(walletNetwork, expectedNetwork)) {
     const expected =
       (expectedNetwork ?? "TESTNET") === "PUBLIC" ? "mainnet" : "testnet";
-    reasons.push(`Your wallet is on the wrong network. Switch to ${expected} first.`);
+    reasons.push(expected === "mainnet" ? "wrong-mainnet" : "wrong-testnet");
   }
 
   if (
     vault.status !== undefined &&
     (SETTLED_STATUSES as readonly string[]).includes(vault.status)
   ) {
-    reasons.push("This vault has already settled and no actions remain.");
+    reasons.push("settled");
   }
 
   if (action === "validate_milestone" && vault.status !== "pending_validation" && vault.status !== "active") {
-    reasons.push("No milestone is currently pending validation.");
+    reasons.push("no-pending-milestone");
   }
 
   const trimmedWallet =
@@ -697,19 +719,19 @@ export function evalVaultActionAuth({
   ) {
     if (allowedRoles.length === 0) {
       reasons.push(
-        `This action is not supported by the current API and cannot be performed.`,
+        "unsupported",
       );
     } else if (allowedRoles.length === 1 && allowedRoles[0] === "verifier") {
       reasons.push(
-        `The connected wallet is not authorized to ${label}. Only the vault's verifier may do this.`,
+        "verifier-only",
       );
     } else if (allowedRoles.length === 1 && allowedRoles[0] === "creator") {
       reasons.push(
-        `The connected wallet is not authorized to ${label}. Only the vault's creator may do this.`,
+        "creator-only",
       );
     } else {
       reasons.push(
-        `The connected wallet is not authorized to ${label}. Only the vault's creator or verifier may do this.`,
+        "creator-or-verifier",
       );
     }
   }

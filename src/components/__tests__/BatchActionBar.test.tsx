@@ -1,3 +1,4 @@
+import { translate } from '../../i18n/translate';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -27,7 +28,7 @@ describe('BatchActionBar', () => {
   it('disables both buttons when nothing is selected', () => {
     renderBar({ selectedCount: 0 });
 
-    expect(screen.getByText('0 selected')).toBeInTheDocument();
+    expect(screen.getByText(translate('en', 'verifier.batch.selected', { count: 0 }))).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Approve Selected/i })).toBeDisabled();
     expect(screen.getByRole('button', { name: /Reject Selected/i })).toBeDisabled();
   });
@@ -82,5 +83,43 @@ describe('BatchActionBar', () => {
       expect(onApprove).toHaveBeenCalledWith('All milestones verified.');
     });
     expect(onReject).not.toHaveBeenCalled();
+  });
+
+  // ── Progress display ────────────────────────────────────────────────────────
+
+  it('shows chunk progress on the approve button when progress prop is set', () => {
+    renderBar({ progress: { done: 1, total: 3 }, isSubmitting: true });
+
+    const approveBtn = screen.getByRole('button', { name: /Approve Selected/i });
+    expect(approveBtn).toHaveTextContent('Submitting 1/3');
+  });
+
+  it('does not show progress when total is 1 (single-chunk run)', () => {
+    renderBar({ progress: { done: 0, total: 1 }, isSubmitting: true });
+
+    const approveBtn = screen.getByRole('button', { name: /Approve Selected/i });
+    expect(approveBtn).toHaveTextContent('Processing…');
+    expect(approveBtn).not.toHaveTextContent('Submitting');
+  });
+
+  it('disables both action buttons while isSubmitting', () => {
+    renderBar({ isSubmitting: true });
+
+    expect(screen.getByRole('button', { name: /Approve Selected/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Reject Selected/i })).toBeDisabled();
+  });
+
+  // ── Summary display ─────────────────────────────────────────────────────────
+
+  it('renders the summary string when provided', () => {
+    renderBar({ summary: '18 approved, 2 failed' });
+
+    expect(screen.getByTestId('batch-summary')).toHaveTextContent('18 approved, 2 failed');
+  });
+
+  it('does not render summary element when summary is null', () => {
+    renderBar({ summary: null });
+
+    expect(screen.queryByTestId('batch-summary')).not.toBeInTheDocument();
   });
 });

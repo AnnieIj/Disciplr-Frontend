@@ -21,11 +21,16 @@ import NotFound from './pages/NotFound'
 import Vaults from './pages/Vaults'
 import Transactions from './pages/Transactions'
 import Docs from './pages/Docs'
+import { UpdatePrompt } from './components/UpdatePrompt'
+import { useState, useEffect } from 'react'
+import { registerServiceWorker } from './utils/serviceWorker'
 
 const Analytics = lazy(() => import('./pages/Analytics'))
 const Notification = lazy(() => import('./pages/Notification'))
 const NotificationSettings = lazy(() => import('./pages/NotificationSettings'))
 const PrivacySettings = lazy(() => import('./pages/PrivacySettings'))
+const Webhooks = lazy(() => import('./pages/Webhooks'))
+const ApiKeys = lazy(() => import('./pages/ApiKeys'))
 const VaultTransactions = lazy(() => import('./pages/VaultTransactions'))
 const HelpArticle = lazy(() => import('./pages/HelpArticle'))
 
@@ -84,6 +89,8 @@ const PROTECTED_PATHS = [
   '/verifier/queue',
   '/verifier/queue/:vaultId',
   '/settings/privacy',
+  '/settings/webhooks',
+  '/settings/api-keys',
   '/organizations/:orgId/analytics',
 ] as const
 
@@ -108,12 +115,21 @@ export function RouteErrorBoundary({ children }: { children: ReactNode }) {
 }
 
 export default function App() {
+  const [swUpdateAvailable, setSwUpdateAvailable] = useState(false)
+
+  // Register the service worker update listener once at the top of the tree.
+  // This is idempotent — registerServiceWorker is a no-op in dev.
+  useEffect(() => {
+    registerServiceWorker(() => setSwUpdateAvailable(true))
+  }, [])
+
   return (
     <LocaleProvider>
       <ThemeProvider>
       <WalletProvider>
         <AppConfigProvider>
           <BrowserRouter>
+            <UpdatePrompt updateAvailable={swUpdateAvailable} />
             <Layout>
               <Routes>
                 <Route path="/" element={<RouteErrorBoundary><Home /></RouteErrorBoundary>} />
@@ -198,6 +214,30 @@ export default function App() {
                       <ProtectedRoute routeKey="/settings/privacy">
                         <LazyRoute>
                           <PrivacySettings />
+                        </LazyRoute>
+                      </ProtectedRoute>
+                    </RouteErrorBoundary>
+                  }
+                />
+                <Route
+                  path="/settings/webhooks"
+                  element={
+                    <RouteErrorBoundary>
+                      <ProtectedRoute routeKey="/settings/webhooks">
+                        <LazyRoute>
+                          <Webhooks />
+                        </LazyRoute>
+                      </ProtectedRoute>
+                    </RouteErrorBoundary>
+                  }
+                />
+                <Route
+                  path="/settings/api-keys"
+                  element={
+                    <RouteErrorBoundary>
+                      <ProtectedRoute routeKey="/settings/api-keys">
+                        <LazyRoute>
+                          <ApiKeys />
                         </LazyRoute>
                       </ProtectedRoute>
                     </RouteErrorBoundary>

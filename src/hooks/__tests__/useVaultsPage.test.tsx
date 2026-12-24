@@ -27,7 +27,7 @@ function vault(id: string): Vault {
     currency: 'USDC',
     status: 'active',
     deadline: '2025-01-01T00:00:00Z',
-  };
+  } as Vault;
 }
 
 function asLoader(loader: unknown): VaultsPageLoader {

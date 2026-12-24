@@ -2,6 +2,8 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConfirmationModal } from '../../components/ConfirmationModal';
+import { LocaleProvider } from '../../i18n';
+import { es } from '../../i18n/es';
 
 
 describe('ConfirmationModal', () => {
@@ -50,6 +52,24 @@ describe('ConfirmationModal', () => {
       'href',
       'https://example.com/proof',
     );
+  });
+
+  it('localizes modal controls and notes in Spanish', () => {
+    render(
+      <LocaleProvider initialLocale="es" catalogs={{ es }}>
+        <ConfirmationModal
+          isOpen
+          onClose={onClose}
+          onConfirm={onConfirm}
+          initialDecision="approve"
+        />
+      </LocaleProvider>,
+    );
+
+    expect(screen.getByRole('dialog', { name: 'Confirmar validación' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Cancelar' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Aprobar' })).toBeInTheDocument();
+    expect(screen.getByLabelText(/Notas de verificación/)).toBeInTheDocument();
   });
 
   it('confirms an approval with optional notes', () => {

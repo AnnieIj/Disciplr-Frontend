@@ -1,3 +1,4 @@
+import { useT } from '../i18n/LocaleContext';
 import { useCallback, useState } from 'react';
 import { ConfirmationModal } from './ConfirmationModal';
 import { Text } from './Text';
@@ -20,6 +21,10 @@ export interface BatchActionBarProps {
   isSubmitting?: boolean;
   /** Error surfaced by the parent (store/batch failures). */
   error?: string | null;
+  /** Chunk progress during a bulk submission, e.g. { done: 1, total: 3 }. */
+  progress?: { done: number; total: number } | null;
+  /** Post-submission summary, e.g. "18 approved, 2 failed". */
+  summary?: string | null;
 }
 
 /**
@@ -37,7 +42,10 @@ export function BatchActionBar({
   disabled = false,
   isSubmitting = false,
   error = null,
+  progress = null,
+  summary = null,
 }: BatchActionBarProps) {
+  const t = useT();
   const [modalOpen, setModalOpen] = useState(false);
   const [pendingDecision, setPendingDecision] = useState<BatchDecision>('approve');
   const [localError, setLocalError] = useState<string | null>(null);
@@ -61,7 +69,7 @@ export function BatchActionBar({
     async (decision: BatchDecision, notes: string) => {
       const trimmedNotes = typeof notes === 'string' ? notes.trim() : '';
       if (trimmedNotes.length > MAX_BATCH_NOTES_LENGTH) {
-        setLocalError(`Notes must be ${MAX_BATCH_NOTES_LENGTH} characters or fewer.`);
+        setLocalError(t('verifier.notesLimit', { count: MAX_BATCH_NOTES_LENGTH }));
         return;
       }
 
@@ -75,24 +83,44 @@ export function BatchActionBar({
           setModalOpen(false);
         }
       } catch {
-        setLocalError('Unable to complete the batch action. Please retry.');
+        setLocalError(t('verifier.batch.failed'));
       }
     },
-    [onApprove, onReject],
+    [onApprove, onReject, t],
   );
+
+  const progressLabel =
+    progress && progress.total > 1
+      ? `Submitting ${progress.done}/${progress.total}`
+      : null;
+
+  const submitLabel = progressLabel ?? (isSubmitting ? t('verifier.batch.processing') : t('verifier.batch.approve'));
 
   return (
     <>
       {/* Sticky batch action bar */}
       <div
         role="region"
-        aria-label="Batch actions"
+        aria-label={t('verifier.batch.actions')}
         className="sticky bottom-4 mx-auto w-full max-w-2xl rounded-lg border px-4 py-3 shadow-lg flex items-center justify-between gap-4"
         style={{ background: 'var(--bg)', borderColor: 'var(--border)' }}
       >
-        <Text role="body" as="span" className="text-sm" style={{ color: 'var(--muted)' }}>
-          {selectedCount} selected
-        </Text>
+        <div className="flex flex-col gap-0.5">
+          <Text role="body" as="span" className="text-sm" style={{ color: 'var(--muted)' }}>
+            {t('verifier.batch.selected', { count: selectedCount })}
+          </Text>
+          {summary && (
+            <Text
+              role="body"
+              as="span"
+              data-testid="batch-summary"
+              className="text-xs font-medium"
+              style={{ color: 'var(--text)' }}
+            >
+              {summary}
+            </Text>
+          )}
+        </div>
         <div className="flex gap-3">
           <button
             onClick={() => openBatch('reject')}
@@ -100,15 +128,16 @@ export function BatchActionBar({
             className="px-4 py-2 text-sm font-medium rounded transition disabled:opacity-40 disabled:cursor-not-allowed"
             style={{ background: 'var(--danger-transparent)', color: 'var(--danger)' }}
           >
-            Reject Selected
+            {t('verifier.batch.reject')}
           </button>
           <button
             onClick={() => openBatch('approve')}
             disabled={actionsDisabled}
+            aria-label={t('verifier.batch.approve')}
             className="px-4 py-2 text-sm font-bold rounded transition disabled:opacity-40 disabled:cursor-not-allowed"
             style={{ background: 'var(--success)', color: 'var(--success-fg)' }}
           >
-            {isSubmitting ? 'Processing…' : 'Approve Selected'}
+            {submitLabel}
           </button>
         </div>
       </div>

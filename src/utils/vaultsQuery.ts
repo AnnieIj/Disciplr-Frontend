@@ -1,232 +1,211 @@
-/**
- * URL-driven state for the vaults explorer.
- *
- * Page, page size, sort key, sort order, status filter and search text all
- * live in the URL so a vaults view is shareable and reloadable. This module
- * owns the mapping from URL sort keys onto backend sort fields
- * (createdAt | amount | endTimestamp | status), the client-side comparator
- * used by the fixture/demo path, and the `useVaultsQuery` hook the explorer
- * reads its state from.
- */
+import type { VaultSortBy, VaultSortOrder } from "../services/api";
+import type { Vault, VaultStatus } from "../types/vault";
 
-import { useCallback, useMemo } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import type { VaultSortBy, VaultSortOrder, VaultStatusFilter } from '../services/api';
-import { paginate } from './paginate';
-import {
-  VAULT_STATUS_ORDER,
-  type Vault,
-  type VaultStatus,
-} from '../types/vault';
+export type VaultScope = "all" | "mine" | "verifying";
+export type VaultSort = "deadline" | "-deadline" | "amount" | "-amount" | "created" | "-created";
+export type VaultStatusFilter = "all" | VaultStatus;
 
-/** Rows per vaults page. Kept in sync with the backend default page size. */
-export const VAULTS_PAGE_SIZE = 12;
-
-/** Sort keys used in the URL. */
-export type VaultSortKey = 'recent' | 'amount' | 'deadline' | 'status';
-
-/** URL sort key -> backend sortBy field. */
-export const VAULT_SORT_FIELD_BY_KEY: Record<VaultSortKey, VaultSortBy> = {
-  recent: 'createdAt',
-  amount: 'amount',
-  deadline: 'endTimestamp',
-  status: 'status',
-};
-
-export type VaultsSortOrder = VaultSortOrder | 'asc' | 'desc';
-
-/** Complete explorer state as parsed from (or written to) the URL. */
-export interface VaultsUrlState {
-  page: number;
-  pageSize: number;
-  sortBy: VaultSortKey;
-  sortOrder: VaultsSortOrder;
+export interface VaultsQueryState {
+  scope: VaultScope;
   status: VaultStatusFilter;
-  search: string;
+  q: string;
+  sort: VaultSort;
+  page: number;
 }
 
-export const DEFAULT_VAULTS_URL_STATE: VaultsUrlState = {
+export const VALID_SCOPES: readonly VaultScope[] = ["all", "mine", "verifying"] as const;
+export const VALID_STATUSES: readonly VaultStatusFilter[] = [
+  "all",
+  "active",
+  "pending_validation",
+  "completed",
+  "failed",
+  "cancelled",
+] as const;
+export const VALID_SORTS: readonly VaultSort[] = [
+  "deadline",
+  "-deadline",
+  "amount",
+  "-amount",
+  "created",
+  "-created",
+] as const;
+
+export const DEFAULT_QUERY_STATE: VaultsQueryState = {
+  scope: "all",
+  status: "all",
+  q: "",
+  sort: "-created",
   page: 1,
-  pageSize: VAULTS_PAGE_SIZE,
-  sortBy: 'recent',
-  sortOrder: 'desc',
-  status: 'all',
-  search: '',
 };
 
-const SORT_KEYS: readonly VaultSortKey[] = ['recent', 'amount', 'deadline', 'status'];
-const SORT_ORDERS: readonly VaultsSortOrder[] = ['asc', 'desc'];
-const STATUS_VALUES: readonly VaultStatus[] = [...VAULT_STATUS_ORDER];
+export const PAGE_SIZE = 12;
 
-function parsePositiveInt(value: string | null): number | null {
-  if (!value) return null;
-  const parsed = Number(value);
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+export function parseScope(value: string | null | undefined): VaultScope {
+  if (value && (VALID_SCOPES as readonly string[]).includes(value)) {
+    return value as VaultScope;
+  }
+  return DEFAULT_QUERY_STATE.scope;
 }
 
-/** Parses explorer state from URL search params, filling in defaults. */
-export function parseVaultsQuery(
-  params: URLSearchParams,
-  defaults: VaultsUrlState = DEFAULT_VAULTS_URL_STATE,
-): VaultsUrlState {
-  const page = parsePositiveInt(params.get('page'));
-  const pageSize = parsePositiveInt(params.get('pageSize'));
-  const sortBy = params.get('sortBy') as VaultSortKey | null;
-  const sortOrder = params.get('sortOrder') as VaultsSortOrder | null;
-  const status = params.get('status');
+export function parseStatus(value: string | null | undefined): VaultStatusFilter {
+  if (value && (VALID_STATUSES as readonly string[]).includes(value)) {
+    return value as VaultStatusFilter;
+  }
+  return DEFAULT_QUERY_STATE.status;
+}
+
+export function parseSort(value: string | null | undefined): VaultSort {
+  if (value && (VALID_SORTS as readonly string[]).includes(value)) {
+    return value as VaultSort;
+  }
+  return DEFAULT_QUERY_STATE.sort;
+}
+
+export function parsePage(value: string | null | undefined): number {
+  if (!value) return DEFAULT_QUERY_STATE.page;
+  const num = Number(value);
+  if (!Number.isInteger(num) || num < 1) {
+    return DEFAULT_QUERY_STATE.page;
+  }
+  return num;
+}
+
+export function parseSearch(value: string | null | undefined): string {
+  if (!value) return "";
+  return value.trim();
+}
+
+export function parseVaultsQuery(searchParams: URLSearchParams): VaultsQueryState {
   return {
-    page: page ?? defaults.page,
-    pageSize: pageSize ?? defaults.pageSize,
-    sortBy: sortBy && SORT_KEYS.includes(sortBy) ? sortBy : defaults.sortBy,
-    sortOrder:
-      sortOrder && SORT_ORDERS.includes(sortOrder) ? sortOrder : defaults.sortOrder,
-    status:
-      status && (status === 'all' || STATUS_VALUES.includes(status as VaultStatus))
-        ? (status as VaultStatusFilter)
-        : defaults.status,
-    search: params.get('q') ?? defaults.search,
+    scope: parseScope(searchParams.get("scope")),
+    status: parseStatus(searchParams.get("status")),
+    q: parseSearch(searchParams.get("q")),
+    sort: parseSort(searchParams.get("sort")),
+    page: parsePage(searchParams.get("page")),
   };
 }
 
-/**
- * Writes `partial` into the given search params, dropping defaults so URLs
- * stay short. Any filter/sort/page-size change resets `page` to 1, because a
- * page index computed for the previous filter is out of range for the new
- * one.
- */
-export function applyVaultsQuery(
-  params: URLSearchParams,
-  partial: Partial<VaultsUrlState>,
-): URLSearchParams {
-  const next = new URLSearchParams(params);
-  const resetsPage =
-    partial.sortBy !== undefined ||
-    partial.sortOrder !== undefined ||
-    partial.status !== undefined ||
-    partial.pageSize !== undefined ||
-    partial.search !== undefined;
-  const state: Partial<VaultsUrlState> = { ...partial };
-  if (resetsPage && partial.page === undefined) {
-    state.page = 1;
+export function serializeVaultsQuery(state: Partial<VaultsQueryState>): URLSearchParams {
+  const params = new URLSearchParams();
+
+  const scope = state.scope ?? DEFAULT_QUERY_STATE.scope;
+  if (scope !== DEFAULT_QUERY_STATE.scope) {
+    params.set("scope", scope);
   }
 
-  if (state.page !== undefined) {
-    if (state.page > 1) next.set('page', String(state.page));
-    else next.delete('page');
+  const status = state.status ?? DEFAULT_QUERY_STATE.status;
+  if (status !== DEFAULT_QUERY_STATE.status) {
+    params.set("status", status);
   }
-  if (state.pageSize !== undefined) {
-    if (state.pageSize !== DEFAULT_VAULTS_URL_STATE.pageSize) {
-      next.set('pageSize', String(state.pageSize));
-    } else {
-      next.delete('pageSize');
-    }
-  }
-  if (state.sortBy !== undefined) {
-    if (state.sortBy === DEFAULT_VAULTS_URL_STATE.sortBy) next.delete('sortBy');
-    else next.set('sortBy', state.sortBy);
-  }
-  if (state.sortOrder !== undefined) {
-    if (state.sortOrder === DEFAULT_VAULTS_URL_STATE.sortOrder) next.delete('sortOrder');
-    else next.set('sortOrder', state.sortOrder);
-  }
-  if (state.status !== undefined) {
-    if (state.status === 'all') next.delete('status');
-    else next.set('status', state.status);
-  }
-  if (state.search !== undefined) {
-    if (state.search.length === 0) next.delete('q');
-    else next.set('q', state.search);
-  }
-  return next;
-}
 
-/** Maps a URL sort key to the backend `sortBy` field. */
-export function toBackendSortField(sortKey: VaultSortKey): VaultSortBy {
-  return VAULT_SORT_FIELD_BY_KEY[sortKey];
-}
+  const q = state.q ? state.q.trim() : "";
+  if (q.length > 0) {
+    params.set("q", q);
+  }
 
-function statusRank(status: string): number {
-  const index = VAULT_STATUS_ORDER.indexOf(status as VaultStatus);
-  return index === -1 ? VAULT_STATUS_ORDER.length : index;
-}
+  const sort = state.sort ?? DEFAULT_QUERY_STATE.sort;
+  if (sort !== DEFAULT_QUERY_STATE.sort) {
+    params.set("sort", sort);
+  }
 
-function vaultDate(vault: Vault): number {
-  const time = Date.parse(vault.deadline || vault.createdAt || '');
-  return Number.isNaN(time) ? 0 : time;
+  const page = state.page ?? DEFAULT_QUERY_STATE.page;
+  if (page > 1) {
+    params.set("page", String(page));
+  }
+
+  return params;
 }
 
 /**
- * Client-side comparator for the fixture/demo path. Mirrors the backend sort
- * fields so both modes order rows the same way for a given sort key.
+ * Filter vaults by scope, status, and text search (name and id, case-insensitive).
+ * Uses includes (safe against regex metacharacters).
  */
-export function sortVaults(
-  items: readonly Vault[],
-  sortBy: VaultSortKey,
-  sortOrder: VaultsSortOrder = 'desc',
+export function filterVaults(
+  vaults: Vault[],
+  options: {
+    scope: VaultScope;
+    status: VaultStatusFilter;
+    q: string;
+    userAddress?: string | null;
+  },
 ): Vault[] {
-  const factor = sortOrder === 'asc' ? 1 : -1;
-  return [...items].sort((a, b) => {
-    switch (sortBy) {
-      case 'amount':
-        return (a.amount - b.amount) * factor;
-      case 'status':
-        return (statusRank(a.status) - statusRank(b.status)) * factor;
-      case 'deadline':
-        return (vaultDate(a) - vaultDate(b)) * factor;
-      case 'recent':
-      default: {
-        const aCreated = Date.parse(a.createdAt || a.deadline || '') || 0;
-        const bCreated = Date.parse(b.createdAt || b.deadline || '') || 0;
-        return (aCreated - bCreated) * factor;
+  const { scope, status, q, userAddress } = options;
+  const normalizedQuery = q.trim().toLowerCase();
+  const normalizedUser = userAddress ? userAddress.trim().toLowerCase() : null;
+
+  return vaults.filter((vault) => {
+    // Scope filter (in-memory verification/ownership filter)
+    if (scope === "mine") {
+      if (!normalizedUser) return false;
+      const creator = (vault.creatorAddress ?? "").trim().toLowerCase();
+      if (creator !== normalizedUser) return false;
+    } else if (scope === "verifying") {
+      if (!normalizedUser) return false;
+      const verifier = (vault.verifierAddress ?? "").trim().toLowerCase();
+      if (verifier !== normalizedUser) return false;
+    }
+
+    // Status filter
+    if (status !== "all" && vault.status !== status) {
+      return false;
+    }
+
+    // Text search matches name and id case-insensitively
+    if (normalizedQuery.length > 0) {
+      const nameMatch = (vault.name ?? "").toLowerCase().includes(normalizedQuery);
+      const idMatch = (vault.id ?? "").toLowerCase().includes(normalizedQuery);
+      if (!nameMatch && !idMatch) {
+        return false;
       }
     }
+
+    return true;
   });
 }
 
-/** Client-side status + search filtering for the fixture/demo path. */
-export function filterVaults(
-  items: readonly Vault[],
-  status: VaultStatusFilter,
-  search: string,
-): Vault[] {
-  const needle = search.trim().toLowerCase();
-  return items.filter((vault) => {
-    const matchesStatus = status === 'all' || vault.status === status;
-    const matchesSearch =
-      needle.length === 0 || vault.name.toLowerCase().includes(needle);
-    return matchesStatus && matchesSearch;
+/**
+ * Stable sort comparator for vaults.
+ * Sort options: deadline, amount, created (- prefix for descending).
+ * Falls back to tie-breaking by id ascending for stability.
+ */
+export function sortVaults(vaults: Vault[], sort: VaultSort): Vault[] {
+  const isDesc = sort.startsWith("-");
+  const field = (isDesc ? sort.slice(1) : sort) as "deadline" | "amount" | "created";
+
+  return [...vaults].sort((a, b) => {
+    let comparison = 0;
+
+    if (field === "deadline") {
+      const timeA = new Date(a.deadline).getTime() || 0;
+      const timeB = new Date(b.deadline).getTime() || 0;
+      comparison = timeA - timeB;
+    } else if (field === "amount") {
+      comparison = (a.amount ?? 0) - (b.amount ?? 0);
+    } else if (field === "created") {
+      const timeA = new Date(a.createdAt).getTime() || 0;
+      const timeB = new Date(b.createdAt).getTime() || 0;
+      comparison = timeA - timeB;
+    }
+
+    if (comparison !== 0) {
+      return isDesc ? -comparison : comparison;
+    }
+
+    // Stable tie-breaker
+    return String(a.id).localeCompare(String(b.id));
   });
 }
 
-/** Pages an already filtered + sorted fixture list. */
-export function paginateVaults(
-  items: readonly Vault[],
-  page: number,
-  pageSize: number = VAULTS_PAGE_SIZE,
-) {
-  return paginate([...items], page, pageSize);
-}
+const BACKEND_SORT_FIELDS: Record<"deadline" | "amount" | "created", VaultSortBy> = {
+  deadline: "endTimestamp",
+  amount: "amount",
+  created: "createdAt",
+};
 
-/** React hook exposing explorer URL state plus setters that update the URL. */
-export function useVaultsQuery() {
-  const [searchParams, setSearchParams] = useSearchParams();
-
-  const state = useMemo(
-    () => parseVaultsQuery(searchParams),
-    [searchParams],
-  );
-
-  const update = useCallback(
-    (partial: Partial<VaultsUrlState>) => {
-      setSearchParams((current) => applyVaultsQuery(current, partial));
-    },
-    [setSearchParams],
-  );
-
-  const setPage = useCallback(
-    (page: number) => update({ page }),
-    [update],
-  );
-
-  return { query: state, update, setPage };
+/** Map a URL sort key ("-amount") to the backend's `sortBy` / `sortOrder` pair. */
+export function toBackendSort(sort: VaultSort): { sortBy: VaultSortBy; sortOrder: VaultSortOrder } {
+  const isDesc = sort.startsWith("-");
+  const field = (isDesc ? sort.slice(1) : sort) as keyof typeof BACKEND_SORT_FIELDS;
+  return { sortBy: BACKEND_SORT_FIELDS[field], sortOrder: isDesc ? "desc" : "asc" };
 }

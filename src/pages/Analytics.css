@@ -434,6 +434,18 @@
   margin-top: 0.25rem;
 }
 
+.flow-link {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+}
+
+.flow-link:focus-visible {
+  outline: var(--focus-ring-width, 2px) solid var(--focus-ring-color, currentColor);
+  outline-offset: var(--focus-ring-offset, 2px);
+  border-radius: 6px;
+}
+
 /* ── Benchmarking ──────────────────────────────────────────────────────── */
 
 .bench-head {
@@ -471,6 +483,23 @@
 
 .goals-title {
   font-weight: 600;
+}
+
+.goals-reset {
+  margin-left: auto;
+  padding: 0.25rem 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.82rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.goals-reset:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
 }
 
 .goal-label {

@@ -54,23 +54,24 @@ export function getLocale(): string {
  */
 export function formatNumber(
   value: number,
-  options?: Intl.NumberFormatOptions
+  options?: Intl.NumberFormatOptions,
+  locale: string = getLocale(),
 ): string {
   if (!Number.isFinite(value)) {
     return String(value);
   }
-  return new Intl.NumberFormat(getLocale(), options).format(value);
+  return new Intl.NumberFormat(locale, options).format(value);
 }
 
 /**
  * Format a numeric amount as a percentage in the active locale.
  * `value` is the percentage itself (e.g. 7.5 -> "7.5%").
  */
-export function formatPercent(value: number, decimals: number = 0): string {
+export function formatPercent(value: number, decimals: number = 0, locale: string = getLocale()): string {
   if (!Number.isFinite(value)) {
     return `${String(value)}%`;
   }
-  return new Intl.NumberFormat(getLocale(), {
+  return new Intl.NumberFormat(locale, {
     style: 'percent',
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
@@ -93,6 +94,8 @@ export function formatCurrency(value: number, decimals: number = 0): string {
 }
 
 export interface FormatUsdcOptions {
+  /** Explicit locale for render-time formatting before provider effects run. */
+  locale?: string;
   /**
    * If true, always retains all significant fractional digits up to 7 decimals.
    * If false/omitted, formats with up to 7 decimals, trailing zeros trimmed, minimum 2 decimals.
@@ -117,8 +120,7 @@ export function formatUsdc(
   value: string | number | bigint,
   options: FormatUsdcOptions = {}
 ): string {
-  const { exact = false } = options;
-  const locale = getLocale();
+  const { exact = false, locale = getLocale() } = options;
 
   let str = typeof value === 'bigint' ? value.toString() : String(value).trim();
 
@@ -196,13 +198,13 @@ export function formatUsdc(
  */
 export function formatDate(
   date: Date | string | number,
-  options?: Intl.DateTimeFormatOptions
+  options?: Intl.DateTimeFormatOptions,
+  locale: string = getLocale(),
 ): string {
   const d = date instanceof Date ? date : new Date(date);
   if (!Number.isFinite(d.getTime())) {
     return '—';
   }
-  const locale = getLocale();
   const defaultOptions: Intl.DateTimeFormatOptions = {
     year: 'numeric',
     month: 'short',
@@ -219,13 +221,13 @@ export function formatDate(
  */
 export function formatDateTime(
   date: Date | string | number,
-  options?: Intl.DateTimeFormatOptions
+  options?: Intl.DateTimeFormatOptions,
+  locale: string = getLocale(),
 ): string {
   const d = date instanceof Date ? date : new Date(date);
   if (!Number.isFinite(d.getTime())) {
     return '—';
   }
-  const locale = getLocale();
   const defaultOptions: Intl.DateTimeFormatOptions = {
     year: 'numeric',
     month: 'short',

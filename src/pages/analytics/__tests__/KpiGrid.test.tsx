@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { KpiGrid } from '../KpiGrid';
-import { LocaleProvider, en, es } from '../../../i18n';
+import { LocaleProvider, en } from '../../../i18n';
+import { es } from '../../../i18n/es';
 import type { KpiMetrics } from '../../../utils/analyticsKpis';
 import { formatCurrency, formatPercentage } from '../../../utils/analyticsKpis';
 import {
@@ -93,7 +94,7 @@ describe('KpiGrid', () => {
 
   it('renders Spanish tile titles under the es locale', () => {
     render(
-      <LocaleProvider initialLocale="es">
+      <LocaleProvider initialLocale="es" catalogs={{ es }}>
         <KpiGrid kpis={createKpiMetrics()} seriesColors={seriesColors} />
       </LocaleProvider>,
     );

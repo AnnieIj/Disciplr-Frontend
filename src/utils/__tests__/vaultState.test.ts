@@ -13,17 +13,19 @@ import { describe, it, expect, vi } from 'vitest';
 // vaultState imports services that touch Zustand / env vars.
 // Mock them before the module under test is imported so the pure-logic
 // validators are exercised without any runtime side effects.
-vi.mock('../../services/api', () => ({ isApiEnabled: () => false }));
+const environment = vi.hoisted(() => ({ api: false, status: 'online', mismatch: false }));
+vi.mock('../../services/api', () => ({ isApiEnabled: () => environment.api }));
 vi.mock('../../services/connectivity', () => ({
-  useConnectivityStore: { getState: () => ({ status: 'online' }) },
+  useConnectivityStore: { getState: () => ({ status: environment.status }) },
 }));
-vi.mock('../../utils/networkMismatch', () => ({ isNetworkMismatch: () => false }));
+vi.mock('../../utils/networkMismatch', () => ({ isNetworkMismatch: () => environment.mismatch }));
 vi.mock('../../utils/stellarAddress', () => ({
   isValidStellarAddress: (v: unknown) =>
     typeof v === 'string' && v.length === 56 && /^[GC][A-Z2-7]+$/.test(v),
 }));
 
 import {
+  evalVaultActionAuth,
   isValidVaultRouteId,
   lookupVaultSafe,
   isPlausibleStellarAddress,
@@ -32,6 +34,8 @@ import {
   isPositiveAmount,
   isValidCurrency,
 } from '../vaultState';
+
+import type { Vault } from '../../types/vault';
 
 import {
   ACCOUNT_A,
@@ -239,5 +243,102 @@ describe('isValidCurrency', () => {
     ['null',               null as unknown as string],
   ])('rejects %s', (_label, v) => {
     expect(isValidCurrency(v)).toBe(false);
+  });
+});
+
+
+describe('evalVaultActionAuth reason codes', () => {
+  it('keeps network and connectivity reasons machine readable', () => {
+    const input = { action: 'cancel_vault' as const, vault: { status: 'active', creatorAddress: ACCOUNT_A } as import('../../types/vault').Vault, walletAddress: ACCOUNT_A, walletNetwork: 'PUBLIC' as const };
+    try {
+      environment.mismatch = true;
+      expect(evalVaultActionAuth(input).reasons).toEqual(['wrong-testnet']);
+      expect(evalVaultActionAuth({ ...input, expectedNetwork: 'PUBLIC' }).reasons).toEqual(['wrong-mainnet']);
+      environment.mismatch = false;
+      environment.api = true;
+      environment.status = 'offline';
+      expect(evalVaultActionAuth(input).reasons).toEqual(['offline']);
+      environment.status = 'api-down';
+      expect(evalVaultActionAuth(input).reasons).toEqual(['api-unavailable']);
+    } finally {
+      Object.assign(environment, { api: false, status: 'online', mismatch: false });
+    }
+  });
+  const vault = {
+    status: 'active', creatorAddress: ACCOUNT_A, verifierAddress: ACCOUNT_B,
+  } as import('../../types/vault').Vault;
+  const evaluate = (overrides: Partial<Parameters<typeof evalVaultActionAuth>[0]> = {}) =>
+    evalVaultActionAuth({ action: 'validate_milestone', vault, walletAddress: ACCOUNT_A, walletNetwork: 'TESTNET', ...overrides });
+
+  it('returns codes rather than display text for disconnected and invalid wallets', () => {
+    expect(evaluate({ walletAddress: null })).toEqual({ allowed: false, reasons: ['wallet-required'] });
+    expect(evaluate({ walletAddress: 'invalid' })).toEqual({ allowed: false, reasons: ['wallet-invalid'] });
+  });
+  it('retains role restrictions in API and offline modes', () => {
+    expect(evaluate()).toEqual({ allowed: true, reasons: [] });
+    expect(evaluate({ mode: 'api' })).toEqual({ allowed: false, reasons: ['verifier-only'] });
+    expect(evaluate({ mode: 'api', walletAddress: ACCOUNT_B })).toEqual({ allowed: true, reasons: [] });
+    expect(evaluate({ action: 'extend_deadline', mode: 'api' }).reasons).toEqual(['unsupported']);
+    expect(evaluate({ action: 'cancel_vault', walletAddress: ACCOUNT_B }).reasons).toEqual(['creator-only']);
+    expect(evaluate({ walletAddress: CONTRACT_ADDRESS }).reasons).toEqual(['creator-or-verifier']);
+  });
+  it('preserves all applicable denials for settled vaults', () => {
+    expect(evaluate({ vault: { ...vault, status: 'completed' } })).toEqual({
+      allowed: false, reasons: ['settled', 'no-pending-milestone'],
+    });
+  });
+});
+
+// ── evalVaultActionAuth: creator cancellation (#1778) ────────────────────────
+
+const CREATOR = ACCOUNT_A;
+const VERIFIER = ACCOUNT_B;
+
+function makeVault(overrides: Partial<Vault> = {}): Vault {
+  return {
+    id: 'vault-1778',
+    name: 'Cancellation Vault',
+    status: 'active',
+    amount: 100,
+    currency: 'USDC',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    deadline: '2026-12-31T00:00:00.000Z',
+    creatorAddress: CREATOR,
+    verifierAddress: VERIFIER,
+    successAddress: CREATOR,
+    failureAddress: VERIFIER,
+    contractAddress: CONTRACT_ADDRESS,
+    milestones: [],
+    transactions: [],
+    ...overrides,
+  };
+}
+
+describe('evalVaultActionAuth cancel_vault (issue #1778)', () => {
+  const input = (walletAddress: string, mode: 'api' | 'offline' = 'api') => ({
+    action: 'cancel_vault' as const,
+    vault: makeVault(),
+    walletAddress,
+    walletNetwork: 'TESTNET' as const,
+    expectedNetwork: 'TESTNET' as const,
+    mode,
+  });
+
+  it('allows the creator to cancel in API mode', () => {
+    const result = evalVaultActionAuth(input(CREATOR));
+
+    expect(result.allowed).toBe(true);
+    expect(result.reasons).toEqual([]);
+  });
+
+  it('denies the verifier cancelling in API mode', () => {
+    const result = evalVaultActionAuth(input(VERIFIER));
+
+    expect(result.allowed).toBe(false);
+    expect(result.reasons.join(' ')).toMatch(/creator/i);
+  });
+
+  it('keeps the offline demo rules for cancel', () => {
+    expect(evalVaultActionAuth(input(CREATOR, 'offline')).allowed).toBe(true);
   });
 });

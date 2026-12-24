@@ -2,12 +2,41 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useVerifierStore, type ValidationTask } from '../../Zustand/Store'
 import Layout from '../Layout'
+
+const walletHarness = vi.hoisted(() => ({
+  current: { status: 'connected', address: 'G_CONNECTED_WALLET' } as {
+    status: string
+    address: string | null
+  },
+}))
+const verifierStoreHarness = vi.hoisted(() => ({
+  state: { pendingValidations: [] as unknown[] },
+}))
 
 // Exercise the real focus trap, not the lightweight focus-trap-react mock in
 // setupTests.ts. We want to detect keyboard focus escaping the open dialog.
 vi.unmock('focus-trap-react')
 
+vi.mock('../../context/WalletContext', () => ({
+  useOptionalWallet: () => walletHarness.current,
+}))
+vi.mock('../../Zustand/Store', () => ({
+  useVerifierStore: Object.assign(
+    (selector: (state: typeof verifierStoreHarness.state) => unknown) =>
+      selector(verifierStoreHarness.state),
+    {
+      setState: (next: { pendingValidations: unknown[] }) => {
+        verifierStoreHarness.state.pendingValidations = next.pendingValidations
+      },
+      getState: () => verifierStoreHarness.state,
+    },
+  ),
+}))
+vi.mock('../ConfirmationModal', () => ({ ConfirmationModal: () => null }))
+vi.mock('../../hooks/useNotificationSync', () => ({ useNotificationSync: () => {} }))
+vi.mock('../../notifications/usePushDelivery', () => ({ usePushDelivery: () => {} }))
 vi.mock('../Wallet/WalletConnectButton', () => ({ WalletConnectButton: () => null }))
 vi.mock('../TrustlineBanner', () => ({ TrustlineBanner: () => null }))
 vi.mock('../Notification/NotificationBell', () => ({ default: () => null }))
@@ -22,12 +51,27 @@ const initialOverflow = document.body.style.overflow
 beforeEach(() => {
   vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined)
   document.body.style.overflow = 'auto'
+  walletHarness.current = { status: 'connected', address: 'G_CONNECTED_WALLET' }
+  useVerifierStore.setState({ pendingValidations: [] })
 })
 
 afterEach(() => {
   document.body.style.overflow = initialOverflow
+  useVerifierStore.setState({ pendingValidations: [] })
   vi.restoreAllMocks()
 })
+
+function pendingTasks(count: number): ValidationTask[] {
+  return Array.from({ length: count }, (_, index) => ({
+    id: `task-${index}`,
+    vaultName: `Vault ${index}`,
+    owner: 'G_OWNER',
+    amount: '10 XLM',
+    deadline: '2030-01-01',
+    status: 'pending' as const,
+    milestone: 'Milestone 1',
+  }))
+}
 
 function renderMobileLayout() {
   return render(
@@ -111,5 +155,18 @@ describe('MobileDrawer keyboard and focus interactions', () => {
     expect(screen.queryByRole('dialog', { name: 'Navigation' })).not.toBeInTheDocument()
     expect(trigger).toHaveAttribute('aria-expanded', 'false')
     expect(document.body).toHaveStyle({ overflow: 'auto' })
+  })
+
+  it('shows the pending-validation badge and accessible count in the drawer', async () => {
+    useVerifierStore.setState({ pendingValidations: pendingTasks(3) })
+    const user = userEvent.setup()
+    renderMobileLayout()
+    await user.click(menuTrigger())
+
+    const dialog = screen.getByRole('dialog', { name: 'Navigation' })
+    const verifierLink = within(dialog).getByRole('link', {
+      name: 'Verifier, 3 pending validations',
+    })
+    expect(verifierLink).toHaveTextContent('3')
   })
 })

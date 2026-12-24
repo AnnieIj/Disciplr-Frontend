@@ -5,12 +5,14 @@ import { Modal } from '../Modal';
 import { recordWalletTelemetry } from '../../utils/walletTelemetry';
 import freighterLogo from './freighter-logo.svg';
 import './wallet.css';
+import { useT } from '../../i18n';
 
 interface WalletSelectionModalProps {
     onClose: () => void;
 }
 
 export function WalletSelectionModal({ onClose }: WalletSelectionModalProps) {
+    const t = useT();
     const { connect, cancelConnect, connectDemo, isConnecting, error, address } = useWallet();
     const isConnected = address !== null;
 
@@ -66,8 +68,8 @@ export function WalletSelectionModal({ onClose }: WalletSelectionModalProps) {
             ariaLabelledBy="wallet-modal-title"
         >
             <div className="wallet-modal-header">
-                <h2 id="wallet-modal-title" className="wallet-modal-title">Connect Wallet</h2>
-                <button className="wallet-close-btn" onClick={handleClose}>
+                <h2 id="wallet-modal-title" className="wallet-modal-title">{t('wallet.modal.title')}</h2>
+                <button className="wallet-close-btn" onClick={handleClose} aria-label={t('common.closeModal')}>
                     <X size={20} />
                 </button>
             </div>
@@ -91,7 +93,7 @@ export function WalletSelectionModal({ onClose }: WalletSelectionModalProps) {
                         <span className="wallet-name">Freighter</span>
                     </div>
                     <span className="wallet-status">
-                        {isConnecting ? <div className="loader" /> : isConnected ? 'Connected' : 'Available'}
+                        {isConnecting ? <div className="loader" /> : isConnected ? t('wallet.freighter.connected') : t('wallet.freighter.available')}
                     </span>
                 </button>
 
@@ -100,7 +102,7 @@ export function WalletSelectionModal({ onClose }: WalletSelectionModalProps) {
                     className="wallet-option wallet-option-disabled"
                     disabled
                     aria-disabled="true"
-                    title="Albedo support is coming soon"
+                    title={t('wallet.albedo.title')}
                 >
                     <div className="wallet-option-info">
                         <div className="wallet-icon">
@@ -108,32 +110,32 @@ export function WalletSelectionModal({ onClose }: WalletSelectionModalProps) {
                         </div>
                         <span className="wallet-name">Albedo</span>
                     </div>
-                    <span className="wallet-status wallet-coming-soon">Coming soon</span>
+                    <span className="wallet-status wallet-coming-soon">{t('wallet.albedo.comingSoon')}</span>
                 </button>
                 <button
                     className="wallet-option"
                     onClick={() => { connectDemo(); onClose(); }}
-                    title="Explore with a built-in testnet demo account, no wallet needed"
+                    title={t('wallet.demo.title')}
                 >
                     <div className="wallet-option-info">
                         <div className="wallet-icon">
                             <ShieldCheck size={20} color="var(--accent)" />
                         </div>
-                        <span className="wallet-name">Demo account</span>
+                        <span className="wallet-name">{t('wallet.demo.name')}</span>
                     </div>
-                    <span className="wallet-status">No wallet needed</span>
+                    <span className="wallet-status">{t('wallet.demo.subtitle')}</span>
                 </button>
             </div>
 
             <div className="wallet-help-section">
-                <span className="wallet-help-text">New to Web3?</span>
+                <span className="wallet-help-text">{t('wallet.help.newToWeb3')}</span>
                 <a
                     href="https://stellar.org/learn/wallets-to-store-send-and-receive-lumens"
                     target="_blank"
                     rel="noopener noreferrer"
                     className="wallet-help-link"
                 >
-                    What is a wallet? <ExternalLink size={12} style={{ display: 'inline', marginLeft: '4px' }} />
+                    {t('wallet.help.whatIsWallet')} <ExternalLink size={12} style={{ display: 'inline', marginLeft: '4px' }} />
                 </a>
             </div>
         </Modal>

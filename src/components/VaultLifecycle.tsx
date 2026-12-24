@@ -1,6 +1,16 @@
+import { useT, type MessageKey } from "../i18n";
 import type { CSSProperties } from 'react';
 import type { VaultStatus } from '../types/vault';
 import { vaultLifecycleStages, type VaultLifecycleStage } from '../utils/vaultLifecycle';
+
+const STAGE_LABELS: Record<string, MessageKey> = {
+  "created": "vault.detail.lifecycle.created",
+  "active": "vault.detail.lifecycle.active",
+  "pending_validation": "vault.detail.lifecycle.pending_validation",
+  "completed": "vault.detail.lifecycle.completed",
+  "failed": "vault.detail.lifecycle.failed",
+  "cancelled": "vault.detail.lifecycle.cancelled"
+};
 
 export interface VaultLifecycleProps {
   status: VaultStatus;
@@ -39,18 +49,21 @@ const containerStyle: CSSProperties = {
   padding: 0,
 };
 
-export function VaultLifecycle({ status, label = 'Vault lifecycle' }: VaultLifecycleProps) {
+export function VaultLifecycle({ status, label }: VaultLifecycleProps) {
+  const t = useT();
   const stages = vaultLifecycleStages(status);
 
   return (
-    <ol aria-label={label} style={containerStyle}>
+    <ol aria-label={label ?? t("vault.detail.lifecycle")} style={containerStyle}>
       {stages.map((stage, index) => {
+        const stageLabel = t(STAGE_LABELS[stage.id]);
+        const stateLabel = t(`vault.detail.lifecycle.${stage.state}`);
         const styles = getStageStyles(stage);
 
         return (
           <li
             key={stage.id}
-            aria-label={`${stage.label}, ${stage.state}`}
+            aria-label={`${stageLabel}, ${stateLabel}`}
             style={{
               listStyle: 'none',
               border: `1px solid ${styles.color}`,
@@ -66,10 +79,10 @@ export function VaultLifecycle({ status, label = 'Vault lifecycle' }: VaultLifec
             }}
           >
             <span style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase' }}>
-              Step {index + 1}
+              {t("vault.detail.step", { number: index + 1 })}
             </span>
-            <span style={{ color: 'var(--text)', fontWeight: 700 }}>{stage.label}</span>
-            <span style={{ fontSize: 12, textTransform: 'capitalize' }}>{stage.state}</span>
+            <span style={{ color: 'var(--text)', fontWeight: 700 }}>{stageLabel}</span>
+            <span style={{ fontSize: 12, textTransform: 'capitalize' }}>{stateLabel}</span>
           </li>
         );
       })}

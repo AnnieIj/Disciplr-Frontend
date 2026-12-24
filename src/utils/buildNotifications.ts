@@ -14,6 +14,7 @@ const ACTIVITY_TYPES: Partial<Record<
   validate: { type: "milestone_validated", category: "milestone", title: "Milestone Validated", verb: "was validated", urgent: false },
   release: { type: "funds_released", category: "funds", title: "Funds Released", verb: "released funds", urgent: false },
   redirect: { type: "funds_redirected", category: "funds", title: "Funds Redirected", verb: "redirected funds", urgent: true },
+  cancel: { type: "vault_cancelled", category: "vault", title: "Vault Cancelled", verb: "was cancelled", urgent: false },
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>

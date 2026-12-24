@@ -1,3 +1,5 @@
+import { formatVaultActionDenyReason } from "../../i18n/vaultDetail";
+import { useLocale, useT } from "../../i18n";
 import { Link } from "react-router-dom";
 import { StatusChip } from "../StatusChip";
 import { Text } from "../Text";
@@ -37,6 +39,8 @@ export function VaultHeaderCard({
   onConnectDemo,
   onActionClick,
 }: VaultHeaderCardProps) {
+  const t = useT();
+  const { locale } = useLocale();
   const { exportStatement, isExportLoading, exportError } =
     useVaultStatementExport(vault, walletNetwork);
 
@@ -51,7 +55,7 @@ export function VaultHeaderCard({
             <StatusChip status={vault.status} size="lg" />
           </div>
           <Text role="display" as="div" className="vault-header__amount">
-            {formatUsdc(vault.amount)}{" "}
+            {formatUsdc(vault.amount, { locale })}{" "}
             <span className="vault-header__currency">{vault.currency}</span>
           </Text>
           <button
@@ -61,15 +65,15 @@ export function VaultHeaderCard({
             className="vault-btn vault-header__statement-btn"
           >
             {isExportLoading
-              ? "Generating statement…"
-              : "Download statement (PDF)"}
+              ? t("vault.detail.generating")
+              : t("vault.detail.download")}
           </button>
         </div>
 
         {!walletAddress ? (
           <div data-testid="vault-connect-cta" className="vault-connect-cta">
             <Text role="caption" as="div" className="vault-connect-cta__hint">
-              Connect a wallet to take action
+              {t("vault.detail.connect")}
             </Text>
             <div className="vault-connect-cta__actions">
               <WalletConnectButton />
@@ -78,7 +82,7 @@ export function VaultHeaderCard({
                 onClick={onConnectDemo}
                 className="vault-connect-cta__demo-btn"
               >
-                Try the demo account
+                {t("vault.detail.demo")}
               </button>
             </div>
           </div>
@@ -89,15 +93,16 @@ export function VaultHeaderCard({
               state={createVaultPrefillFromVault(vault)}
               className="vault-btn vault-btn--link"
             >
-              Duplicate Vault
+              {t("vault.detail.duplicate")}
             </Link>
             {isActive && (
               <>
                 {(vault.status === "pending_validation" ||
                   vault.status === "active") && (
                   <ActionButton
-                    label="Validate Milestone"
+                    label={t("vault.detail.validate")}
                     color="var(--accent)"
+                    action="validate_milestone"
                     auth={authResults.validate_milestone}
                     disabled={isVaultActionPending}
                     onClick={() => onActionClick("validate_milestone")}
@@ -105,16 +110,18 @@ export function VaultHeaderCard({
                 )}
                 {!isApiMode() && (
                   <ActionButton
-                    label="Extend Deadline"
+                    label={t("vault.detail.extend")}
                     color="var(--warning)"
+                    action="extend_deadline"
                     auth={authResults.extend_deadline}
                     disabled={isVaultActionPending}
                     onClick={() => onActionClick("extend_deadline")}
                   />
                 )}
                 <ActionButton
-                  label="Cancel Vault"
+                  label={t("vault.detail.cancel")}
                   color="var(--danger)"
+                  action="cancel_vault"
                   auth={authResults.cancel_vault}
                   disabled={isVaultActionPending}
                   onClick={() => onActionClick("cancel_vault")}
@@ -127,21 +134,20 @@ export function VaultHeaderCard({
 
       {exportError && (
         <div role="alert" className="vault-alert vault-alert--spaced-top">
-          {exportError}
+          {t("vault.detail.exportError")}
         </div>
       )}
-
       {walletAddress &&
         isActive &&
         !authResults.extend_deadline.allowed &&
         authResults.extend_deadline.reasons.length > 0 && (
           <Text role="caption" as="p" className="vault-header__notice">
-            Actions are limited because: {authResults.extend_deadline.reasons[0]}
+            {t("vault.detail.limited", { reason: formatVaultActionDenyReason(t, authResults.extend_deadline.reasons[0], "extend_deadline") })}
           </Text>
         )}
       {walletAddress && isActive && isApiMode() && (
         <Text role="caption" as="p" className="vault-header__notice">
-          Extending a deadline is not supported by the demo API.
+          {t("vault.detail.apiDeadline")}
         </Text>
       )}
     </VaultCard>

@@ -6,6 +6,7 @@
  */
 
 import { formatCurrency as formatLocaleCurrency, formatPercent } from './format'
+import type { VaultActivityRecord } from '../services/vaultService'
 
 export interface AnalyticsDataPoint {
   name: string
@@ -40,6 +41,117 @@ export interface KpiMetrics {
   successTrend: boolean
   /** Whether to show up arrow for milestones (true = positive, false = negative) */
   milestoneTrend: boolean
+}
+
+export interface CapitalFlowRange {
+  from: Date
+  to: Date
+}
+
+export interface CapitalFlowMetrics {
+  releasedAmount: string
+  redirectedAmount: string
+  releasedDestinations: number
+  redirectedDestinations: number
+  feeAmount: string
+  hasFeeData: boolean
+  releasedShare: number
+  redirectedShare: number
+}
+
+function toStroops(amount: number | string): bigint {
+  if (typeof amount === 'number' && !Number.isFinite(amount)) {
+    throw new Error(`Invalid USDC amount: ${amount}`)
+  }
+  const decimal = typeof amount === 'number'
+    ? amount.toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: 20 })
+    : amount.trim()
+  const match = /^([+-]?)(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/.exec(decimal)
+  if (!match || (!match[2] && !match[3])) throw new Error(`Invalid USDC amount: ${amount}`)
+
+  const exponent = Number(match[4] ?? 0)
+  if (!Number.isSafeInteger(exponent) || Math.abs(exponent) > 308) {
+    throw new Error(`Invalid USDC amount exponent: ${amount}`)
+  }
+  const digits = BigInt(`${match[2] || '0'}${match[3] ?? ''}`)
+  const scale = (match[3]?.length ?? 0) - exponent
+  const adjustment = 7 - scale
+  let stroops: bigint
+  if (adjustment >= 0) {
+    stroops = digits * 10n ** BigInt(adjustment)
+  } else {
+    const divisor = 10n ** BigInt(-adjustment)
+    if (digits % divisor !== 0n) {
+      throw new Error(`USDC amount exceeds maximum 7 decimal places: ${amount}`)
+    }
+    stroops = digits / divisor
+  }
+  return match[1] === '-' ? -stroops : stroops
+}
+
+function sharePercent(part: bigint, total: bigint): number {
+  if (total <= 0n) return 0
+  return Number((part * 10_000n + total / 2n) / total) / 100
+}
+
+function amountFromStroops(stroops: bigint): string {
+  const negative = stroops < 0n
+  const absolute = negative ? -stroops : stroops
+  const whole = absolute / 10_000_000n
+  const fraction = (absolute % 10_000_000n).toString().padStart(7, '0').replace(/0+$/, '')
+  return `${negative ? '-' : ''}${whole}${fraction ? `.${fraction}` : ''}`
+}
+
+export function computeCapitalFlow(
+  activity: VaultActivityRecord[],
+  range?: CapitalFlowRange | null,
+): CapitalFlowMetrics {
+  const endExclusive = range ? new Date(range.to) : null
+  if (endExclusive) {
+    endExclusive.setHours(0, 0, 0, 0)
+    endExclusive.setDate(endExclusive.getDate() + 1)
+  }
+  const from = range ? new Date(range.from) : null
+  if (from) from.setHours(0, 0, 0, 0)
+
+  let releasedStroops = 0n
+  let redirectedStroops = 0n
+  let feeStroops = 0n
+  let hasFeeData = false
+  const releasedTo = new Set<string>()
+  const redirectedTo = new Set<string>()
+
+  for (const record of activity) {
+    if (record.status !== 'confirmed') continue
+    const timestamp = record.timestamp.getTime()
+    if (!Number.isFinite(timestamp) || (from && timestamp < from.getTime()) ||
+      (endExclusive && timestamp >= endExclusive.getTime())) continue
+
+    if (record.type === 'release') {
+      releasedStroops += toStroops(record.amountExact ?? record.amount)
+      if (record.to.trim()) releasedTo.add(record.to.trim())
+    } else if (record.type === 'redirect') {
+      redirectedStroops += toStroops(record.amountExact ?? record.amount)
+      if (record.to.trim()) redirectedTo.add(record.to.trim())
+    }
+
+    if (record.fee != null) {
+      feeStroops += toStroops(record.feeExact ?? record.fee)
+      hasFeeData = true
+    }
+  }
+
+  const totalFlow = releasedStroops + redirectedStroops
+  return {
+    releasedAmount: amountFromStroops(releasedStroops),
+    redirectedAmount: amountFromStroops(redirectedStroops),
+    releasedDestinations: releasedTo.size,
+    redirectedDestinations: redirectedTo.size,
+    feeAmount: amountFromStroops(feeStroops),
+    hasFeeData,
+    releasedShare: sharePercent(releasedStroops, totalFlow),
+    redirectedShare: sharePercent(redirectedStroops, totalFlow),
+  }
 }
 
 /**

@@ -1,8 +1,10 @@
+import { en } from '../src/i18n/en';
 import { test, expect, connectDemoAccount } from './fixtures/test';
 
 test.describe('Verifier batch approval journey', () => {
   test('selects two tasks, approves with notes, confirms, and verifies queue & history', async ({
     page,
+    fakeApi,
   }) => {
     await connectDemoAccount(page);
 
@@ -22,16 +24,24 @@ test.describe('Verifier batch approval journey', () => {
 
     // Select two pending tasks from the queue. The queue is API-backed: the
     // fake API seeds one vault (verified by the demo account) with two
-    // pending milestones, so rows are addressed by milestone title.
+    // pending milestones, each with a unique accessible checkbox name.
+    const vaultName = 'Seed Active Vault';
     const taskOneName = 'Initial Alpha Milestone';
     const taskTwoName = 'Final Beta Milestone';
-    const rowFor = (title: string) => page.getByRole('row').filter({ hasText: title });
+    const taskOneCheckbox = page.getByRole('checkbox', {
+      name: `Select ${vaultName} – ${taskOneName}`,
+    });
+    const taskTwoCheckbox = page.getByRole('checkbox', {
+      name: `Select ${vaultName} – ${taskTwoName}`,
+    });
 
-    await rowFor(taskOneName).getByRole('checkbox').check();
-    await rowFor(taskTwoName).getByRole('checkbox').check();
+    await expect(taskOneCheckbox).toBeVisible();
+    await expect(taskTwoCheckbox).toBeVisible();
+    await taskOneCheckbox.check();
+    await taskTwoCheckbox.check();
 
     const batchBar = page.getByRole('region', { name: 'Batch actions' });
-    await expect(batchBar).toContainText('2 selected');
+    await expect(batchBar).toContainText(en['verifier.batch.selected'].split('|')[1].replace('{count}', '2'));
 
     // Open batch approval confirmation modal
     await batchBar.getByRole('button', { name: /approve selected/i }).click();
@@ -48,8 +58,18 @@ test.describe('Verifier batch approval journey', () => {
     // Queue count decrements from N to N-2 and both tasks leave the queue
     const expectedCount = initialCount - 2;
     await expect(pendingGroup).toContainText(String(expectedCount));
-    await expect(rowFor(taskOneName)).toHaveCount(0);
-    await expect(rowFor(taskTwoName)).toHaveCount(0);
+    await expect(taskOneCheckbox).toHaveCount(0);
+    await expect(taskTwoCheckbox).toHaveCount(0);
+
+    // Two selected tasks are submitted through the bulk endpoint as one chunk.
+    await expect
+      .poll(() => fakeApi.getBulkCallCount(), { timeout: 20_000 })
+      .toBe(1);
+
+    // Two selected tasks are submitted through the bulk endpoint as one chunk.
+    await expect
+      .poll(() => fakeApi.getBulkCallCount(), { timeout: 20_000 })
+      .toBe(1);
 
     // Navigate to history and verify both approved tasks appear
     await page.getByRole('button', { name: /view history/i }).click();

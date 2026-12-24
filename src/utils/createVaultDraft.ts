@@ -17,7 +17,7 @@
  */
 
 export const CREATE_VAULT_DRAFT_PREFIX = 'disciplr:create-vault-draft:v1::';
-export const CREATE_VAULT_DRAFT_VERSION = 1;
+export const CREATE_VAULT_DRAFT_VERSION = 2;
 /** Drafts older than this are discarded on read. */
 export const CREATE_VAULT_DRAFT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 /** Drafts larger than this are never written, and are discarded on read. */
@@ -26,6 +26,10 @@ export const CREATE_VAULT_DRAFT_MAX_BYTES = 50 * 1024;
 export interface CreateVaultDraftMilestone {
   title: string;
   criteria: string;
+  /** Per-milestone USDC amount (empty string if not set). */
+  amount?: string;
+  /** ISO-8601 due date string (optional). */
+  dueDate?: string;
 }
 
 export interface CreateVaultDraftValues {
@@ -37,6 +41,8 @@ export interface CreateVaultDraftValues {
   failureAddress: string;
   milestones: CreateVaultDraftMilestone[];
   evidenceUrl?: string;
+  /** Idempotency key for the create-vault POST (see issue #1797). Cleared on success. */
+  submissionKey?: string;
 }
 
 export interface CreateVaultDraft extends CreateVaultDraftValues {
@@ -94,17 +100,21 @@ export function createVaultDraft(
     deadline: values.deadline,
     successAddress: values.successAddress,
     failureAddress: values.failureAddress,
-    milestones: values.milestones.map(({ title, criteria }) => ({
+    milestones: values.milestones.map(({ title, criteria, amount, dueDate }) => ({
       title,
       criteria,
+      ...(amount !== undefined && amount !== '' ? { amount } : {}),
+      ...(dueDate !== undefined && dueDate !== '' ? { dueDate } : {}),
     })),
     ...(values.evidenceUrl ? { evidenceUrl: values.evidenceUrl } : {}),
+    ...(values.submissionKey ? { submissionKey: values.submissionKey } : {}),
   };
 }
 
 /**
  * Validates a raw payload. Returns null when it is not a draft this version of
  * the app can safely restore (wrong shape, wrong version, too old, too large).
+ * Accepts v1 (legacy) and v2 drafts; v1 milestones are read without amount/dueDate.
  */
 function parseDraft(raw: string, now: number): CreateVaultDraft | null {
   if (byteLength(raw) > CREATE_VAULT_DRAFT_MAX_BYTES) return null;
@@ -117,7 +127,8 @@ function parseDraft(raw: string, now: number): CreateVaultDraft | null {
   }
 
   if (!isRecord(parsed)) return null;
-  if (parsed.v !== CREATE_VAULT_DRAFT_VERSION) return null;
+  // Accept v1 (legacy) and current version drafts.
+  if (parsed.v !== 1 && parsed.v !== CREATE_VAULT_DRAFT_VERSION) return null;
 
   const savedAt = parsed.savedAt;
   if (typeof savedAt !== 'number' || !Number.isFinite(savedAt)) return null;
@@ -143,7 +154,19 @@ function parseDraft(raw: string, now: number): CreateVaultDraft | null {
     const title = readString(entry.title);
     const criteria = readString(entry.criteria);
     if (title === null || criteria === null) return null;
-    milestones.push({ title, criteria });
+    const milestone: CreateVaultDraftMilestone = { title, criteria };
+    // v2 optional per-milestone fields
+    if (entry.amount !== undefined) {
+      const amt = readString(entry.amount);
+      if (amt === null) return null;
+      milestone.amount = amt;
+    }
+    if (entry.dueDate !== undefined) {
+      const dd = readString(entry.dueDate);
+      if (dd === null) return null;
+      milestone.dueDate = dd;
+    }
+    milestones.push(milestone);
   }
 
   // Optional text fields added after v1 drafts shipped; absent is fine.
@@ -162,6 +185,13 @@ function parseDraft(raw: string, now: number): CreateVaultDraft | null {
     evidenceUrl = parsedEvidenceUrl;
   }
 
+  let submissionKey: string | undefined;
+  if (parsed.submissionKey !== undefined) {
+    const parsedKey = readString(parsed.submissionKey);
+    if (parsedKey === null) return null;
+    submissionKey = parsedKey;
+  }
+
   return {
     v: CREATE_VAULT_DRAFT_VERSION,
     savedAt,
@@ -172,6 +202,7 @@ function parseDraft(raw: string, now: number): CreateVaultDraft | null {
     failureAddress,
     milestones,
     ...(evidenceUrl !== undefined ? { evidenceUrl } : {}),
+    ...(submissionKey !== undefined ? { submissionKey } : {}),
   };
 }
 

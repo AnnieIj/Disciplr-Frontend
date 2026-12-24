@@ -1,3 +1,5 @@
+import { formatNumber, formatPercent } from '../utils/format';
+import { useLocale, useT } from '../i18n/LocaleContext';
 import React from 'react';
 import { Text } from './Text';
 import { type VerifierMetrics } from '../utils/verifierMetrics';
@@ -75,42 +77,44 @@ function approvalTone(rate: number): Tone {
  * independently of the Zustand store and reused on the VerifierDashboard.
  */
 export const VerifierMetricsBar: React.FC<VerifierMetricsBarProps> = ({ metrics }) => {
+  const t = useT();
+  const { locale } = useLocale();
   const approvedPct = Math.round(metrics.approvalRate * 100);
   const criticalDescription =
     metrics.criticalCount > 0
-      ? `≤ ${3} days to deadline`
-      : 'No urgent deadlines';
+      ? t('verifier.metricsBar.criticalDescription', { count: 3 })
+      : t('verifier.metricsBar.noDeadlines');
 
   return (
     <section
-      aria-label="Verifier queue metrics"
+      aria-label={t('verifier.metricsBar.region')}
       data-testid="verifier-metrics-bar"
       className="border rounded-lg shadow-sm flex flex-col md:flex-row divide-y md:divide-y-0 md:divide-x"
       style={{ background: 'var(--bg)', borderColor: 'var(--border)' }}
     >
       <MetricCell
-        label="Pending"
-        value={String(metrics.pendingCount)}
+        label={t('verifier.metricsBar.pending')}
+        value={formatNumber(metrics.pendingCount, undefined, locale)}
         tone="info"
       />
       <MetricCell
-        label="Overdue"
-        value={String(metrics.overdueCount)}
+        label={t('verifier.metricsBar.overdue')}
+        value={formatNumber(metrics.overdueCount, undefined, locale)}
         tone={overdueTone(metrics.overdueCount)}
       />
       <MetricCell
-        label={`Critical (≤${3}d)`}
-        value={String(metrics.criticalCount)}
+        label={t('verifier.metricsBar.critical', { count: 3 })}
+        value={formatNumber(metrics.criticalCount, undefined, locale)}
         tone={criticalTone(metrics.criticalCount)}
         description={criticalDescription}
       />
       <MetricCell
-        label="Approval rate"
-        value={`${approvedPct}%`}
+        label={t('verifier.metricsBar.rate')}
+        value={formatPercent(approvedPct, 0, locale)}
         tone={approvalTone(metrics.approvalRate)}
         description={
           metrics.approvalRate === 0 && metrics.pendingCount === 0
-            ? 'No history yet'
+            ? t('verifier.metricsBar.noHistory')
             : undefined
         }
       />

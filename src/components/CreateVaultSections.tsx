@@ -1,4 +1,5 @@
 import type { RefObject } from "react";
+import { useMemo } from "react";
 import { Field } from "./Field";
 import { Text } from "./Text";
 import { useT } from "../i18n";
@@ -9,6 +10,7 @@ import {
   type DeadlinePreset,
 } from "../utils/deadlinePresets";
 import { formatUsdcInput, parseUsdcInput } from "../utils/usdcInput";
+import { autoSplitUsdc, usdcToStroops, sumStroops, stroopsToUsdc } from "../utils/allocation";
 import type {
   CreateVaultErrors,
   CreateVaultMilestoneInput,
@@ -18,6 +20,10 @@ import "./CreateVaultSections.css";
 
 export interface MilestoneFormRow extends CreateVaultMilestoneInput {
   id: string;
+  /** Per-milestone USDC amount (empty string = auto-split at submit time). */
+  amount?: string;
+  /** ISO-8601 due date string (empty = not set). */
+  dueDate?: string;
 }
 
 interface AmountDeadlineSectionProps {
@@ -196,10 +202,13 @@ interface MilestonesSectionProps {
   errors: CreateVaultErrors["milestones"];
   titleRefs: React.MutableRefObject<Record<string, HTMLInputElement | null>>;
   criteriaRefs: React.MutableRefObject<Record<string, HTMLInputElement | null>>;
+  /** Total vault amount (USDC string) — used for the allocation counter and auto-split. */
+  vaultAmount?: string;
   onUpdate: (id: string, field: keyof CreateVaultMilestoneInput, value: string) => void;
   onMove: (id: string, direction: "up" | "down") => void;
   onRemove: (id: string) => void;
   onAdd: () => void;
+  onAutoSplit?: () => void;
 }
 
 export function MilestonesSection({
@@ -207,13 +216,29 @@ export function MilestonesSection({
   errors,
   titleRefs,
   criteriaRefs,
+  vaultAmount,
   onUpdate,
   onMove,
   onRemove,
   onAdd,
+  onAutoSplit,
 }: MilestonesSectionProps) {
   const t = useT();
   const formatIssue = useValidationMessage();
+
+  // Running "Allocated X of Y USDC" counter using integer stroops
+  const allocationLabel = useMemo<string | null>(() => {
+    if (!vaultAmount) return null;
+    const totalStroops = usdcToStroops(vaultAmount);
+    if (totalStroops <= 0n) return null;
+    const anyAmountSet = milestones.some((m) => (m.amount ?? '').trim() !== '');
+    if (!anyAmountSet) return null;
+    const milestoneStroops = milestones.map((m) =>
+      usdcToStroops((m.amount ?? '').trim() || '0'),
+    );
+    const allocated = sumStroops(milestoneStroops);
+    return `Allocated ${stroopsToUsdc(allocated)} of ${stroopsToUsdc(totalStroops)} USDC`;
+  }, [milestones, vaultAmount]);
 
   return (
     <section className="create-vault-milestones" aria-labelledby="create-vault-milestones-heading">
@@ -229,6 +254,26 @@ export function MilestonesSection({
         <Text role="caption" as="p" id="create-vault-milestones-error" className="create-vault-error">
           {formatIssue(errors.form)}
         </Text>
+      )}
+      {allocationLabel && (
+        <p
+          className="create-vault-allocation-counter"
+          role="status"
+          aria-live="polite"
+          style={{ fontSize: "0.875rem", color: "var(--muted)" }}
+        >
+          {allocationLabel}
+        </p>
+      )}
+      {onAutoSplit && vaultAmount && (
+        <button
+          type="button"
+          className="create-vault-auto-split"
+          onClick={onAutoSplit}
+          style={{ marginBottom: "0.75rem" }}
+        >
+          Auto-split evenly
+        </button>
       )}
       <div className="create-vault-milestone-list">
         {milestones.map((milestone, index) => {
@@ -268,6 +313,25 @@ export function MilestonesSection({
                 placeholder={t("createVault.sections.milestoneCriteriaPlaceholder")}
                 error={formatIssue(rowErrors?.criteria)}
                 required
+              />
+              <Field
+                id={`create-vault-milestone-${index}-amount`}
+                label={`Milestone ${milestoneNumber} amount (USDC)`}
+                type="text"
+                value={formatUsdcInput(milestone.amount ?? '')}
+                onChange={(event) =>
+                  onUpdate(milestone.id, "amount", parseUsdcInput(event.target.value))
+                }
+                placeholder="auto"
+                error={formatIssue(rowErrors?.amount)}
+              />
+              <Field
+                id={`create-vault-milestone-${index}-dueDate`}
+                label={`Milestone ${milestoneNumber} due date`}
+                type="datetime-local"
+                value={milestone.dueDate ?? ''}
+                onChange={(event) => onUpdate(milestone.id, "dueDate", event.target.value)}
+                error={formatIssue(rowErrors?.dueDate)}
               />
               <div className="create-vault-milestone-actions">
                 <button type="button" onClick={() => onMove(milestone.id, "up")} disabled={!canMoveUp}>

@@ -1,11 +1,26 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { EmptyState } from '../EmptyState';
+import { LocaleProvider } from '../../i18n';
+import { es } from '../../i18n/es';
 
 describe('EmptyState', () => {
   it('renders title', () => {
     render(<EmptyState title="No results" />);
     expect(screen.getByText('No results')).toBeTruthy();
+  });
+
+  it('localizes its default copy in Spanish', () => {
+    render(
+      <LocaleProvider initialLocale="es" catalogs={{ es }}>
+        <EmptyState />
+      </LocaleProvider>,
+    );
+
+    expect(screen.getByText('Nada que mostrar')).toBeInTheDocument();
+    expect(
+      screen.getByText('No hay nada que mostrar en este momento.'),
+    ).toBeInTheDocument();
   });
 
   it('renders description when provided', () => {

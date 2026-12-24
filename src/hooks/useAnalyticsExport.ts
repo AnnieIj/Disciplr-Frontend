@@ -186,7 +186,7 @@ export function useAnalyticsExport({
   customTo,
 }: UseAnalyticsExportOptions) {
   const t = useT()
-  const jsPDFRef = useRef<JsPDFConstructor | null>(null)
+  const jsPDFRef = useRef<JsPdfConstructor | null>(null)
   const pdfExportInFlight = useRef(false)
   const [isExportLoading, setIsExportLoading] = useState(false)
   const [exportError, setExportError] = useState<string | null>(null)

@@ -1,3 +1,4 @@
+import { useT } from "../../i18n";
 import { Link } from "react-router-dom";
 import Breadcrumb from "../Breadcrumb";
 import { ConfirmationModal } from "../ConfirmationModal";
@@ -27,6 +28,7 @@ export function VaultDetailContent({
   walletNetwork,
   onChanged,
 }: VaultDetailContentProps) {
+  const t = useT();
   const { network, connectDemo } = useWallet();
   const {
     activeAction,
@@ -47,15 +49,15 @@ export function VaultDetailContent({
     <div className="vault-detail-container">
       <Breadcrumb
         segments={[
-          { label: "Home", to: "/" },
-          { label: "Vaults", to: "/vaults" },
+          { label: t("vault.detail.home"), to: "/" },
+          { label: t("vault.detail.vaults"), to: "/vaults" },
           { label: vault.name },
         ]}
         className="vault-detail-breadcrumb"
       />
 
       <Link to="/vaults" className="vault-detail-back-link">
-        ← Back to Vaults
+        {t("vault.detail.back")}
       </Link>
 
       <VaultHeaderCard
@@ -75,8 +77,9 @@ export function VaultDetailContent({
 
       <VaultCard className="vault-card--spaced">
         <Text role="caption" as="div" className="vault-section-heading">
-          Milestones
+          {t("vault.detail.milestones")}
         </Text>
+        <Text role="caption" as="p">{t("vault.detail.milestoneCount", { count: vault.milestones.length })}</Text>
         <MilestoneTracker milestones={vault.milestones} />
       </VaultCard>
 

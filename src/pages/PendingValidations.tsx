@@ -1,3 +1,6 @@
+import { formatVerifierAmount } from '../utils/verifierFormat';
+import { formatDate } from '../utils/format';
+import { useLocale, useT } from '../i18n/LocaleContext';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { BatchActionBar } from '../components/BatchActionBar';
@@ -37,6 +40,7 @@ type BatchDecision = 'approve' | 'reject';
 
 /** Subtle countdown for decisions still inside their undo window. */
 function PendingDecisionBanner() {
+  const t = useT();
   const pendingDecisions = useVerifierStore((state) => state.pendingDecisions);
   const tick = useCurrentTime(500);
   const pending = Object.values(pendingDecisions ?? {});
@@ -45,12 +49,10 @@ function PendingDecisionBanner() {
     <div role="status" aria-live="polite" className="flex flex-col gap-1">
       {pending.map((entry) => {
         const seconds = Math.max(0, Math.ceil((entry.submitAt - tick) / 1000));
-        const verb = entry.decision === 'approve' ? 'Approved' : 'Rejected';
-        const noun = entry.taskIds.length === 1 ? 'milestone' : 'milestones';
         return (
           <Text key={entry.id} role="body" as="p" className="text-sm" style={{ color: 'var(--muted)' }}>
-            {verb} {entry.taskIds.length} {noun} - Submitting in {seconds}s
-            {entry.paused ? ' (paused)' : ''}
+            {t(entry.decision === 'approve' ? 'verifier.queue.approvedCountdown' : 'verifier.queue.rejectedCountdown', { count: entry.taskIds.length, seconds })}
+            {entry.paused ? t('verifier.queue.paused') : ''}
           </Text>
         );
       })}
@@ -59,6 +61,8 @@ function PendingDecisionBanner() {
 }
 
 export default function PendingValidations() {
+  const t = useT();
+  const { locale } = useLocale();
   const navigate = useNavigate();
   const pendingValidations = useVerifierStore((state) => state.pendingValidations);
   const validationHistory = useVerifierStore((state) => state.validationHistory);
@@ -68,7 +72,11 @@ export default function PendingValidations() {
   const batchReject = useVerifierStore((state) => state.batchReject);
   const loadQueue = useVerifierStore((state) => state.loadQueue);
   const flushDecisions = useVerifierStore((state) => state.flushDecisions);
+  const bulkProgress = useVerifierStore((state) => state.bulkProgress);
   const now = useCurrentTime();
+
+  // Build a human-readable summary once a bulk submission finishes.
+  const [batchSummary, setBatchSummary] = useState<string | null>(null);
 
   // Flush any decision still in its undo window when the tab goes away.
   useEffect(() => {
@@ -76,8 +84,6 @@ export default function PendingValidations() {
     window.addEventListener('pagehide', flush);
     return () => window.removeEventListener('pagehide', flush);
   }, [flushDecisions]);
-
-  const isQueueLoading = queueStatus === 'idle' || queueStatus === 'loading';
 
   useEffect(() => {
     void loadQueue();
@@ -111,6 +117,8 @@ export default function PendingValidations() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+
+  const isQueueLoading = queueStatus === 'idle' || queueStatus === 'loading';
   const selectAllRef = useRef<HTMLInputElement>(null);
   const submitLockRef = useRef(false);
 
@@ -193,13 +201,13 @@ export default function PendingValidations() {
       if (submitLockRef.current) return false;
 
       if (decision !== 'approve' && decision !== 'reject') {
-        setActionError('Unsupported decision.');
+        setActionError(t('verifier.queue.unsupported'));
         return false;
       }
 
       const trimmedNotes = typeof notes === 'string' ? notes.trim() : '';
       if (trimmedNotes.length > MAX_NOTES_LENGTH) {
-        setActionError(`Notes must be ${MAX_NOTES_LENGTH} characters or fewer.`);
+        setActionError(t('verifier.notesLimit', { count: MAX_NOTES_LENGTH }));
         return false;
       }
 
@@ -208,7 +216,7 @@ export default function PendingValidations() {
       const queueIds = new Set(pendingValidations.map((t) => t.id));
       const targetIds = validSelectedIds.filter((id) => queueIds.has(id));
       if (targetIds.length === 0) {
-        setActionError('No valid validations selected.');
+        setActionError(t('verifier.queue.noneSelected'));
         setSelectedIds([]);
         return false;
       }
@@ -225,7 +233,7 @@ export default function PendingValidations() {
         const message =
           err instanceof Error && err.message.trim()
             ? err.message
-            : 'Unable to complete the batch action. Please retry.';
+            : t('verifier.queue.failed');
         setActionError(message);
       };
 
@@ -245,18 +253,25 @@ export default function PendingValidations() {
           return (result as Promise<ValidationDecisionOutcome[]>)
             .then((outcomes) => {
               const failures = outcomes.filter((outcome) => !outcome.ok);
+              const successes = outcomes.filter((outcome) => outcome.ok);
               if (failures.length === 0) {
+                setBatchSummary(
+                  `${successes.length} ${decision === 'approve' ? 'approved' : 'rejected'}`,
+                );
                 setSelectedIds([]);
                 return true;
               }
+              setBatchSummary(
+                `${successes.length} ${decision === 'approve' ? 'approved' : 'rejected'}, ${failures.length} failed`,
+              );
               setActionError(
                 failures
-                  .map((outcome) => `Failed to ${decision} ${outcome.id}: ${outcome.error ?? 'unknown error'}`)
+                  .map((outcome) => t(decision === 'approve' ? 'verifier.queue.approveFailed' : 'verifier.queue.rejectFailed', { id: outcome.id, error: outcome.error ?? t('verifier.queue.unknownError') }))
                   .join('; '),
               );
-              setSelectedIds((prev) => [
-                ...new Set([...prev, ...failures.map((outcome) => outcome.id)]),
-              ]);
+              // Keep exactly the failing rows selected so the user can retry
+              // them; succeeded rows are deselected.
+              setSelectedIds(failures.map((outcome) => outcome.id));
               return false;
             })
             .catch((err) => {
@@ -277,10 +292,10 @@ export default function PendingValidations() {
         return false;
       }
     },
-    [batchApprove, batchReject, pendingValidations, validSelectedIds],
+    [batchApprove, batchReject, pendingValidations, validSelectedIds, t],
   );
 
-  const sortLabel = sortDir === 'asc' ? 'Ascending' : 'Descending';
+  const sortLabel = sortDir === 'asc' ? t('verifier.queue.ascending') : t('verifier.queue.descending');
   const handleHeaderSort = (key: PendingSortKey) => {
     if (sortKey === key) {
       updateQueryParams({ dir: sortDir === 'asc' ? 'desc' : 'asc' }, false);
@@ -298,11 +313,11 @@ export default function PendingValidations() {
             className="mb-2 text-sm font-medium transition"
             style={{ color: 'var(--muted)', background: 'transparent', border: 'none', cursor: 'pointer', padding: 0 }}
           >
-            &larr; Back to Dashboard
+            {t('verifier.queue.back')}
           </button>
-          <Text role="display" as="h1">Pending Validations</Text>
+          <Text role="display" as="h1">{t('verifier.queue.title')}</Text>
           <Text role="body" as="p" className="mt-1" style={{ color: 'var(--muted)' }}>
-            Review and validate milestones submitted by vault owners.
+            {t('verifier.queue.intro')}
           </Text>
         </div>
 
@@ -312,12 +327,12 @@ export default function PendingValidations() {
             className="self-start px-4 py-2 border rounded text-sm font-medium transition"
             style={{ borderColor: 'var(--border)', color: 'var(--text)', background: 'var(--bg)' }}
           >
-            View History
+            {t('verifier.queue.history')}
           </button>
           <label className="flex flex-col gap-1 text-sm font-medium" style={{ color: 'var(--text)' }}>
-            Sort by
+            {t('verifier.queue.sort')}
             <select
-              aria-label="Sort by"
+              aria-label={t('verifier.queue.sort')}
               value={sortKey}
               onChange={(event) =>
                 updateQueryParams({ sort: event.target.value as PendingSortKey }, false)
@@ -325,9 +340,9 @@ export default function PendingValidations() {
               className="px-3 py-2 border rounded text-sm"
               style={{ borderColor: 'var(--border)', background: 'var(--bg)', color: 'var(--text)' }}
             >
-              <option value="deadline">Deadline</option>
-              <option value="amount">Amount at stake</option>
-              <option value="vaultName">Vault name</option>
+              <option value="deadline">{t('verifier.queue.deadline')}</option>
+              <option value="amount">{t('verifier.queue.amount')}</option>
+              <option value="vaultName">{t('verifier.queue.vaultName')}</option>
             </select>
           </label>
           <button
@@ -337,7 +352,7 @@ export default function PendingValidations() {
             className="self-end px-4 py-2 border rounded text-sm font-medium transition"
             style={{ borderColor: 'var(--border)', color: 'var(--text)', background: 'var(--bg)' }}
           >
-            Sort direction: {sortLabel}
+            {t('verifier.queue.sortDirection', { direction: sortLabel })}
           </button>
         </div>
       </header>
@@ -347,31 +362,31 @@ export default function PendingValidations() {
       <PendingDecisionBanner />
 
       <section
-        aria-label="Pending validation filters"
+        aria-label={t('verifier.queue.filters')}
         className="grid gap-4 md:grid-cols-[1fr_1fr_auto] items-end"
       >
         <label className="flex flex-col gap-1 text-sm font-medium" style={{ color: 'var(--text)' }}>
-          Search by Vault Name or Owner
+          {t('verifier.queue.search')}
           <input
             type="search"
-            aria-label="Search by Vault Name or Owner"
+            aria-label={t('verifier.queue.search')}
             value={searchQuery}
             onChange={(event) => updateQueryParams({ q: event.target.value }, true)}
             className="px-3 py-2 border rounded"
-            placeholder="Search vaults or owners"
+            placeholder={t('verifier.queue.searchPlaceholder')}
             style={{ borderColor: 'var(--border)', background: 'var(--bg)', color: 'var(--text)' }}
           />
         </label>
         <label className="flex flex-col gap-1 text-sm font-medium" style={{ color: 'var(--text)' }}>
-          Filter by Milestone
+          {t('verifier.queue.milestoneFilter')}
           <select
-            aria-label="Filter by Milestone"
+            aria-label={t('verifier.queue.milestoneFilter')}
             value={selectedMilestone}
             onChange={(event) => updateQueryParams({ milestone: event.target.value }, true)}
             className="px-3 py-2 border rounded"
             style={{ borderColor: 'var(--border)', background: 'var(--bg)', color: 'var(--text)' }}
           >
-            <option value="">All Milestones</option>
+            <option value="">{t('verifier.queue.allMilestones')}</option>
             {availableMilestones.map((milestone) => (
               <option key={milestone} value={milestone}>
                 {milestone}
@@ -382,7 +397,7 @@ export default function PendingValidations() {
         <div className="flex flex-col gap-1 self-end">
           <button
             type="button"
-            aria-label="Export CSV of filtered pending validations"
+            aria-label={t('verifier.queue.exportLabel')}
             disabled={sortedValidations.length === 0}
             onClick={() => downloadCsv(toCsv(sortedValidations), 'pending-validations.csv')}
             className="disabled:opacity-40 disabled:cursor-not-allowed"
@@ -396,7 +411,7 @@ export default function PendingValidations() {
               whiteSpace: 'nowrap',
             }}
           >
-            Export CSV
+            {t('verifier.queue.export')}
           </button>
         </div>
       </section>
@@ -420,76 +435,76 @@ export default function PendingValidations() {
             className="px-3 py-1.5 rounded text-sm font-medium transition cursor-pointer"
             style={{
               background: 'var(--danger, #ef4444)',
-              color: 'white',
+              color: 'var(--danger-fg)',
               border: 'none',
             }}
           >
-            Retry
+            {t('verifier.queue.retry')}
           </button>
         </div>
       )}
 
       <section className="border rounded-lg shadow-sm overflow-x-auto max-w-full relative" style={{ background: 'var(--bg)', borderColor: 'var(--border)' }}>
         {isQueueLoading && pendingValidations.length === 0 ? (
-          <div className="p-6 flex flex-col gap-4" aria-label="Loading pending validations">
-            <Skeleton height={40} width="100%" ariaLabel="Loading queue header" />
-            <Skeleton height={56} width="100%" ariaLabel="Loading queue row 1" />
-            <Skeleton height={56} width="100%" ariaLabel="Loading queue row 2" />
-            <Skeleton height={56} width="100%" ariaLabel="Loading queue row 3" />
+          <div className="p-6 flex flex-col gap-4" aria-label={t('verifier.queue.loading')}>
+            <Skeleton height={40} width="100%" ariaLabel={t('verifier.queue.loadingHeader')} />
+            <Skeleton height={56} width="100%" ariaLabel={t('verifier.queue.loadingRow1')} />
+            <Skeleton height={56} width="100%" ariaLabel={t('verifier.queue.loadingRow2')} />
+            <Skeleton height={56} width="100%" ariaLabel={t('verifier.queue.loadingRow3')} />
           </div>
         ) : sortedValidations.length === 0 ? (
           pendingValidations.length === 0 ? (
             queueStatus === 'ready' ? (
               <div className="p-12 text-center" style={{ color: 'var(--muted)' }}>
-                <Text role="body" as="h3">All caught up!</Text>
-                <Text role="body" as="p" className="mt-2">There are no pending validations in your queue.</Text>
+                <Text role="body" as="h3">{t('verifier.queue.caughtUp')}</Text>
+                <Text role="body" as="p" className="mt-2">{t('verifier.queue.empty')}</Text>
               </div>
             ) : null
           ) : (
             <div className="p-12 text-center" style={{ color: 'var(--muted)' }}>
-              <Text role="body" as="h3">No results found</Text>
+              <Text role="body" as="h3">{t('verifier.queue.noResults')}</Text>
               <Text role="body" as="p" className="mt-2">
-                No validations match your search filters. Try adjusting your search or milestone selection.
+                {t('verifier.queue.adjustFilters')}
               </Text>
             </div>
           )
         ) : (
-          <table className="w-full text-left border-collapse" aria-label="Pending Validations">
+          <table className="w-full text-left border-collapse" aria-label={t('verifier.queue.title')}>
             <thead>
               <tr className="border-b" style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}>
                 <th scope="col" className="p-4 w-12">
                   <input
                     ref={selectAllRef}
                     type="checkbox"
-                    aria-label="Select all validations"
+                    aria-label={t('verifier.queue.selectAll')}
                     checked={allSelected}
                     onChange={toggleAll}
                     className="h-4 w-4 cursor-pointer accent-[var(--accent)]"
                   />
                 </th>
                 <SortableHeader
-                  label="Vault & Milestone"
+                  label={t('verifier.queue.vaultMilestone')}
                   fieldKey="vaultName"
                   currentSortKey={sortKey}
                   currentSortDir={sortDir}
                   onSort={handleHeaderSort}
                 />
-                <th scope="col" className="p-4 font-medium text-sm" style={{ color: 'var(--muted)' }}>Owner</th>
+                <th scope="col" className="p-4 font-medium text-sm" style={{ color: 'var(--muted)' }}>{t('verifier.queue.owner')}</th>
                 <SortableHeader
-                  label="Amount at Stake"
+                  label={t('verifier.queue.stake')}
                   fieldKey="amount"
                   currentSortKey={sortKey}
                   currentSortDir={sortDir}
                   onSort={handleHeaderSort}
                 />
                 <SortableHeader
-                  label="Deadline"
+                  label={t('verifier.queue.deadline')}
                   fieldKey="deadline"
                   currentSortKey={sortKey}
                   currentSortDir={sortDir}
                   onSort={handleHeaderSort}
                 />
-                <th scope="col" className="p-4 font-medium text-sm text-right" style={{ color: 'var(--muted)' }}>Actions</th>
+                <th scope="col" className="p-4 font-medium text-sm text-right" style={{ color: 'var(--muted)' }}>{t('verifier.queue.actions')}</th>
               </tr>
             </thead>
             <tbody>
@@ -505,7 +520,7 @@ export default function PendingValidations() {
                     <td className="p-4">
                       <input
                         type="checkbox"
-                        aria-label={`Select ${task.vaultName}`}
+                        aria-label={t('verifier.queue.select', { name: `${task.vaultName} – ${task.milestone}` })}
                         checked={checked}
                         onChange={() => toggleOne(task.id)}
                         className="h-4 w-4 cursor-pointer accent-[var(--accent)]"
@@ -525,16 +540,16 @@ export default function PendingValidations() {
                       </span>
                     </td>
                     <td className="p-4">
-                      <Text role="body" as="p" className="font-medium" style={{ color: 'var(--text)' }}>{task.amount}</Text>
+                      <Text role="body" as="p" className="font-medium" style={{ color: 'var(--text)' }}>{formatVerifierAmount(task.amount, locale)}</Text>
                     </td>
                     <td className="p-4">
                       <div className="flex flex-col">
-                        <Text role="body" as="p" className="text-sm">{task.deadline}</Text>
+                        <Text role="body" as="p" className="text-sm">{formatDate(task.deadline, undefined, locale)}</Text>
                         <span className="text-sm font-medium" style={{ color: remaining <= CRITICAL_DAYS_THRESHOLD ? 'var(--danger-text)' : 'var(--success-text)' }}>
-                          {remaining} days left
+                          {t('verifier.daysLeft', { count: remaining })}
                         </span>
                         {remaining <= CRITICAL_DAYS_THRESHOLD && (
-                          <span className="sr-only">Urgent</span>
+                          <span className="sr-only">{t('verifier.queue.urgent')}</span>
                         )}
                         <CountdownDeadline deadline={task.deadline} />
                       </div>
@@ -545,7 +560,7 @@ export default function PendingValidations() {
                         className="px-4 py-2 rounded transition text-sm font-medium"
                         style={{ background: 'var(--accent-transparent)', color: 'var(--accent)' }}
                       >
-                        Review
+                        {t('verifier.queue.review')}
                       </button>
                     </td>
                   </tr>
@@ -561,6 +576,9 @@ export default function PendingValidations() {
         onApprove={(notes) => handleConfirm('approve', notes)}
         onReject={(notes) => handleConfirm('reject', notes)}
         isSubmitting={isSubmitting}
+        disabled={isSubmitting}
+        progress={bulkProgress}
+        summary={batchSummary}
         error={actionError}
       />
     </div>
@@ -574,6 +592,7 @@ function ApprovalStatusChip({
   vaultId?: string;
   milestoneId?: string;
 }) {
+  const t = useT();
   const { status } = useApprovalStatus(vaultId, milestoneId);
   if (!status || status.approvalThreshold <= 1) return null;
   return (
@@ -582,7 +601,7 @@ function ApprovalStatusChip({
       className="text-xs px-2 py-1 rounded font-medium"
       style={{ background: 'var(--accent-transparent)', color: 'var(--accent)' }}
     >
-      {status.approvedCount} of {status.approvalThreshold} approvals
+      {t('verifier.detail.approvalCount', { approved: status.approvedCount, required: status.approvalThreshold })}
     </span>
   );
 }
@@ -602,6 +621,7 @@ function SortableHeader({
   currentSortDir,
   onSort,
 }: SortableHeaderProps) {
+  const t = useT();
   const active = currentSortKey === fieldKey;
   const ariaSort = active
     ? currentSortDir === 'asc'
@@ -621,7 +641,7 @@ function SortableHeader({
         onClick={() => onSort(fieldKey)}
         className="flex items-center gap-1.5 font-medium text-sm text-left transition hover:opacity-80 focus:outline-none focus:ring-2 focus:ring-[var(--accent)] rounded"
         style={{ color: 'var(--muted)', background: 'transparent', border: 'none', padding: 0 }}
-        aria-label={`Sort ${label} column`}
+        aria-label={t('verifier.queue.sortColumn', { label })}
       >
         <span>{label}</span>
         <span aria-hidden="true" className="text-xs">

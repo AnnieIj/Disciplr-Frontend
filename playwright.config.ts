@@ -33,6 +33,30 @@ export default defineConfig({
         ...devices['Desktop Chrome'],
       },
     },
+    {
+      name: 'firefox',
+      // Cross-browser journeys; the a11y sweep stays Chromium-only.
+      testMatch: [
+        '**/journeys.spec.ts',
+        '**/theme.spec.ts',
+        '**/notifications.spec.ts',
+      ],
+      use: {
+        ...devices['Desktop Firefox'],
+      },
+    },
+    {
+      name: 'webkit',
+      // Cross-browser journeys; the a11y sweep stays Chromium-only.
+      testMatch: [
+        '**/journeys.spec.ts',
+        '**/theme.spec.ts',
+        '**/notifications.spec.ts',
+      ],
+      use: {
+        ...devices['Desktop Safari'],
+      },
+    },
   ],
   webServer: {
     command: 'pnpm run build && pnpm run preview -- --port 4173 --strictPort',

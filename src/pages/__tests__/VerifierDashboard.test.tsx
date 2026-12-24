@@ -1,3 +1,4 @@
+import { translate } from '../../i18n/translate';
 import { render, screen, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -111,7 +112,7 @@ describe('VerifierDashboard page', () => {
     renderDashboard();
 
     // task-1 is due tomorrow (1 day remaining <= CRITICAL_DAYS_THRESHOLD)
-    expect(screen.getByText(/1 days left/i)).toBeInTheDocument();
+    expect(screen.getByText(translate('en', 'verifier.daysLeft', { count: 1 }))).toBeInTheDocument();
     expect(screen.getByText('Alpha Vault')).toBeInTheDocument();
     expect(screen.getByText(/\(urgent\)/i)).toBeInTheDocument();
 

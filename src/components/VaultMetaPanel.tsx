@@ -1,3 +1,4 @@
+import { useT } from "../i18n";
 import type { WalletNetwork } from "../context/WalletContext";
 import { AddressDisplay } from "./AddressDisplay";
 import { Text } from "./Text";
@@ -52,8 +53,9 @@ export function VaultMetaPanel({
   failureAddress,
   contractAddress,
 }: VaultMetaPanelProps) {
+  const t = useT();
   return (
-    <section aria-label="Vault metadata">
+    <section aria-label={t("vault.detail.metadata")} >
       <Text
         role="caption"
         as="div"
@@ -64,32 +66,32 @@ export function VaultMetaPanel({
           letterSpacing: "0.05em",
         }}
       >
-        Addresses
+        {t("vault.detail.addresses")}
       </Text>
 
       <div
         style={{ display: "flex", flexDirection: "column", gap: "0.4rem" }}
         role="table"
       >
-        <MetaRow label="Creator" address={creatorAddress} network={network} />
+        <MetaRow label={t("vault.detail.creator")}  address={creatorAddress} network={network} />
         {verifierAddress ? (
           <MetaRow
-            label="Verifier"
+            label={t("vault.detail.verifier")}
             address={verifierAddress}
             network={network}
           />
         ) : null}
         <MetaRow
-          label="Success destination"
+          label={t("vault.detail.successDestination")}
           address={successAddress}
           network={network}
         />
         <MetaRow
-          label="Failure destination"
+          label={t("vault.detail.failureDestination")}
           address={failureAddress}
           network={network}
         />
-        <MetaRow label="Contract" address={contractAddress} network={network} />
+        <MetaRow label={t("vault.detail.contract")}  address={contractAddress} network={network} />
       </div>
     </section>
   );

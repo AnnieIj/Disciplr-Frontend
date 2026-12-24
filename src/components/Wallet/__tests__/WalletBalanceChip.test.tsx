@@ -16,9 +16,14 @@ vi.mock('@/context/WalletContext', () => ({
 
 import { render, screen } from '@testing-library/react';
 import { WalletBalanceChip } from '../WalletBalanceChip';
+import { LocaleProvider } from '../../../i18n';
 
 function renderChip() {
-    return render(<WalletBalanceChip />);
+    return render(
+        <LocaleProvider initialLocale="en">
+            <WalletBalanceChip />
+        </LocaleProvider>
+    );
 }
 
 describe('WalletBalanceChip', () => {
@@ -116,7 +121,11 @@ describe('WalletBalanceChip', () => {
 
         walletState.balanceStatus = 'error';
         walletState.balance = null;
-        rerender(<WalletBalanceChip />);
+        rerender(
+            <LocaleProvider initialLocale="en">
+                <WalletBalanceChip />
+            </LocaleProvider>
+        );
 
         const chip = screen.getByTestId('wallet-balance-chip');
         expect(chip).toHaveClass('wallet-balance-chip--stale');
@@ -143,7 +152,11 @@ describe('WalletBalanceChip', () => {
 
         walletState.balanceStatus = 'success';
         walletState.balance = '12.5000000';
-        rerender(<WalletBalanceChip />);
+        rerender(
+            <LocaleProvider initialLocale="en">
+                <WalletBalanceChip />
+            </LocaleProvider>
+        );
 
         const chip = screen.getByTestId('wallet-balance-chip');
         expect(chip).toHaveTextContent('12.5000000');

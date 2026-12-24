@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useReducer, useRef, useState, type HTMLAttributes } from "react";
+import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState, type HTMLAttributes } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Menu } from "lucide-react";
 import { registerShortcut } from "../utils/shortcutRegistry";
@@ -32,6 +32,8 @@ import { usePushDelivery } from "../notifications/usePushDelivery";
 import { useNotificationSync } from "../hooks/useNotificationSync";
 import { hasActiveNavigationGuard } from "../utils/navigationGuard";
 import { ConfirmationModal } from "./ConfirmationModal";
+import { Badge } from "./Badge";
+import { useVerifierStore } from "../Zustand/Store";
 import "./Layout.css";
 
 interface LayoutProps {
@@ -60,6 +62,20 @@ export function isValidPathname(value: unknown): value is string {
 export default function Layout({ children }: LayoutProps) {
   const t = useT();
   const wallet = useOptionalWallet();
+  const verifierPendingCountSelector = useMemo(() => {
+    const walletAddress = wallet?.status === "connected" ? wallet.address : null;
+    return (state: ReturnType<typeof useVerifierStore.getState>) => {
+      if (!walletAddress || !Array.isArray(state.pendingValidations)) return 0;
+      const hasAssignmentData = state.pendingValidations.some(
+        (task) => Boolean(task.assignedVerifier),
+      );
+      return state.pendingValidations.filter(
+        (task) =>
+          !hasAssignmentData || task.assignedVerifier === walletAddress,
+      ).length;
+    };
+  }, [wallet?.address, wallet?.status]);
+  const verifierPendingCount = useVerifierStore(verifierPendingCountSelector);
   const isDemo = wallet?.isDemo ?? false;
   const resetDemo = wallet?.resetDemo ?? (() => {});
   // All drawer transitions flow through the reducer so open/close/toggle and
@@ -73,6 +89,13 @@ export default function Layout({ children }: LayoutProps) {
   const closeDrawer = useCallback(() => dispatchDrawer({ type: "CLOSE" }), []);
   const toggleDrawer = () => dispatchDrawer({ type: "TOGGLE"});
   const location = useLocation();
+  const visibleVerifierPendingCount = /^\/verifier\/queue\/?$/.test(location.pathname)
+    ? 0
+    : verifierPendingCount;
+  const showVerifierBadge = visibleVerifierPendingCount > 0;
+  const verifierAriaLabel = showVerifierBadge
+    ? `${t("nav.verifier")}, ${visibleVerifierPendingCount} pending validations`
+    : undefined;
   const focusPathnameRef = useRef(location.pathname);
   useScrollRestoration();
   const navigate = useNavigate();
@@ -346,10 +369,21 @@ export default function Layout({ children }: LayoutProps) {
               </Text>
             </NavLink>
 
-            <NavLink to="/verifier" className="header-link">
+            <NavLink
+              to="/verifier"
+              className="header-link verifier-nav-link"
+              ariaLabel={verifierAriaLabel}
+            >
               <Text role="caption" as="span">
                 {t("nav.verifier")}
               </Text>
+              {showVerifierBadge && (
+                <span aria-hidden="true">
+                  <Badge tone="info" size="sm">
+                    {visibleVerifierPendingCount > 99 ? "99+" : visibleVerifierPendingCount}
+                  </Badge>
+                </span>
+              )}
             </NavLink>
 
             <NavLink
@@ -390,6 +424,26 @@ export default function Layout({ children }: LayoutProps) {
             >
               <Text role="caption" as="span">
                 {t("nav.privacy")}
+              </Text>
+            </NavLink>
+
+            <NavLink
+              to="/settings/webhooks"
+              className="header-link"
+              aria-current={location.pathname === "/settings/webhooks" ? "page" : undefined}
+            >
+              <Text role="caption" as="span">
+                {t("nav.webhooks")}
+              </Text>
+            </NavLink>
+
+            <NavLink
+              to="/settings/api-keys"
+              className="header-link"
+              aria-current={location.pathname === "/settings/api-keys" ? "page" : undefined}
+            >
+              <Text role="caption" as="span">
+                API Keys
               </Text>
             </NavLink>
 
@@ -440,7 +494,11 @@ export default function Layout({ children }: LayoutProps) {
         >
           <Menu size={24} aria-hidden="true" />
         </button>
-        <MobileDrawer isOpen={effectiveDrawerIsOpen} onClose={closeDrawer} />
+        <MobileDrawer
+          isOpen={effectiveDrawerIsOpen}
+          onClose={closeDrawer}
+          pendingValidationCount={visibleVerifierPendingCount}
+        />
       </header>
       <ConnectivityBanner />
       {isDemo && (

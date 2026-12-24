@@ -20,6 +20,8 @@ export interface VaultsPageState {
   items: Vault[];
   total: number;
   status: VaultsPageStatus;
+  /** Message of the last failed load, or null. */
+  error: string | null;
   retry: () => void;
 }
 
@@ -29,7 +31,7 @@ export type VaultsPageLoader = (
 ) => Promise<VaultsPage>;
 
 function filterKey(filter: VaultFilter): string {
-  return buildVaultQuery(filter).toString();
+  return buildVaultQuery(filter);
 }
 
 function isAbortError(error: unknown): boolean {
@@ -49,10 +51,14 @@ export function useVaultsPage(
   loader: VaultsPageLoader,
   filter: VaultFilter,
   pageSize: number,
+  enabled = true,
 ): VaultsPageState {
   const [items, setItems] = useState<Vault[]>([]);
   const [total, setTotal] = useState(0);
   const [status, setStatus] = useState<VaultsPageStatus>('loading');
+  const [error, setError] = useState<string | null>(null);
+  // Query the state above belongs to; anything else is still loading.
+  const [settledKey, setSettledKey] = useState<string | null>(null);
   const [retryCount, setRetryCount] = useState(0);
 
   // Keep the latest loader without re-running the effect on its identity.
@@ -63,6 +69,7 @@ export function useVaultsPage(
   const prefetchRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
+    if (!enabled) return;
     const controller = new AbortController();
     let stale = false;
     // Cancel any idle prefetch that belonged to the previous query.
@@ -70,12 +77,14 @@ export function useVaultsPage(
     prefetchRef.current = null;
 
     setStatus('loading');
+    setError(null);
     loaderRef
       .current(filter, controller.signal)
       .then((page) => {
         if (stale || controller.signal.aborted) return;
         setItems(page.items);
         setTotal(page.total);
+        setSettledKey(key);
         setStatus(page.items.length === 0 ? 'empty' : 'data');
 
         const pageCount = Math.max(1, Math.ceil(page.total / Math.max(1, pageSize)));
@@ -96,20 +105,31 @@ export function useVaultsPage(
           });
         }
       })
-      .catch((error: unknown) => {
-        if (stale || isAbortError(error)) return;
+      .catch((cause: unknown) => {
+        if (stale || isAbortError(cause)) return;
+        setError(cause instanceof Error ? cause.message : 'Could not load vaults.');
+        setSettledKey(key);
         setStatus('error');
       });
 
     return () => {
       stale = true;
       controller.abort();
+      prefetchRef.current?.abort();
+      prefetchRef.current = null;
     };
     // `key` captures every query param; `retryCount` covers explicit retries.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, retryCount, pageSize]);
+  }, [key, retryCount, pageSize, enabled]);
 
   const retry = useCallback(() => setRetryCount((count) => count + 1), []);
 
-  return { items, total, status, retry };
+  const settled = settledKey === key;
+  return {
+    items,
+    total,
+    status: settled ? status : 'loading',
+    error: settled ? error : null,
+    retry,
+  };
 }

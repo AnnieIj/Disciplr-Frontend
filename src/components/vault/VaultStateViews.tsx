@@ -1,13 +1,16 @@
+import { useT } from "../../i18n";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Text } from "../Text";
 import "./vaultDetail.css";
 
 export function LoadingView() {
+  const t = useT();
   return (
     <div className="vault-detail-container">
       <div
         data-testid="vault-detail-loading"
+        aria-label={t("vault.detail.loading")}
         className="vault-loading-skeleton"
       />
     </div>
@@ -21,6 +24,7 @@ export function EmptyState({
   title: string;
   children: ReactNode;
 }) {
+  const t = useT();
   return (
     <div className="vault-empty-state">
       <Text role="title" as="h2" className="vault-empty-state__title">
@@ -28,31 +32,32 @@ export function EmptyState({
       </Text>
       <div className="vault-empty-state__body">{children}</div>
       <Link to="/vaults" className="vault-empty-state__link">
-        ← Back to Vaults
+        {t("vault.detail.back")}
       </Link>
     </div>
   );
 }
 
 export function InvalidIdView({ id }: { id: string }) {
+  const t = useT();
   return (
-    <EmptyState title="Invalid vault identifier">
+    <EmptyState title={t("vault.detail.invalidId")}>
       <Text role="body" as="p" className="vault-empty-state__text">
-        The vault ID &quot;{id}&quot; is not a valid identifier and could not be
-        used.
+        {t("vault.detail.invalidIdBody", { id })}
       </Text>
       <Text role="caption" as="p" className="vault-empty-state__text">
-        Check the link you followed and try again.
+        {t("vault.detail.checkLink")}
       </Text>
     </EmptyState>
   );
 }
 
 export function NotFoundView({ id }: { id: string }) {
+  const t = useT();
   return (
-    <EmptyState title="Vault not found">
+    <EmptyState title={t("vault.detail.notFound")}>
       <Text role="body" as="p" className="vault-empty-state__text">
-        No vault with ID &quot;{id}&quot; exists.
+        {t("vault.detail.notFoundBody", { id })}
       </Text>
     </EmptyState>
   );
@@ -65,10 +70,11 @@ export function MalformedView({
   issues: string[];
   onRetry: () => void;
 }) {
+  const t = useT();
   return (
-    <EmptyState title="Vault data could not be verified">
+    <EmptyState title={t("vault.detail.malformed")}>
       <div role="alert" className="vault-empty-state__alert">
-        The vault response failed validation and its state was not rendered.
+        {t("vault.detail.validationFailed")}
         {issues.length > 0 && (
           <ul className="vault-empty-state__issues">
             {issues.map((issue) => (
@@ -82,7 +88,7 @@ export function MalformedView({
         onClick={onRetry}
         className="vault-btn vault-btn--mt"
       >
-        Retry
+        {t("vault.detail.retry")}
       </button>
     </EmptyState>
   );
@@ -95,13 +101,14 @@ export function ErrorView({
   id: string;
   onRetry: () => void;
 }) {
+  const t = useT();
   return (
-    <EmptyState title="Failed to load vault">
+    <EmptyState title={t("vault.detail.loadFailed")}>
       <Text role="body" as="p" className="vault-empty-state__text">
-        Vault &quot;{id}&quot; could not be loaded right now.
+        {t("vault.detail.loadFailedBody", { id })}
       </Text>
       <button type="button" onClick={onRetry} className="vault-btn">
-        Retry
+        {t("vault.detail.retry")}
       </button>
     </EmptyState>
   );

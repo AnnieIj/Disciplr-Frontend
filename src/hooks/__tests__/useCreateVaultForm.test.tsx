@@ -40,12 +40,12 @@ describe("useCreateVaultForm", () => {
 
     expect(result.current.name).toBe("Saved vault");
     expect(result.current.amount).toBe("0");
-    expect(result.current.errors.amount).toMatch(/positive USDC amount/i);
+    expect(result.current.errors.amount).toEqual({ code: "amount.invalid" });
 
     act(() => result.current.submit({ preventDefault: vi.fn() } as unknown as FormEvent));
 
     expect(result.current.showReview).toBe(false);
-    expect(result.current.errors.amount).toMatch(/positive USDC amount/i);
+    expect(result.current.errors.amount).toEqual({ code: "amount.invalid" });
   });
 
   it("does not advance to review when required values are invalid", () => {

@@ -16,21 +16,6 @@ export type VaultStatus =
   | 'failed'
   | 'cancelled';
 
-/**
- * Row-level vault summary used by the vaults explorer list.
- * `deadline` is the display deadline; the backend calls the same field
- * `endTimestamp`, which `services/vaultService.ts` normalizes on the way in.
- */
-export interface Vault {
-  id: string;
-  name: string;
-  amount: number;
-  currency: string;
-  status: VaultStatus;
-  deadline: string;
-  createdAt?: string;
-}
-
 /** State of an individual milestone within a vault. */
 export type MilestoneStatus = 'pending' | 'validated' | 'failed';
 
@@ -66,6 +51,8 @@ export interface Milestone {
   status: MilestoneStatus;
   validatedAt?: string;
   dueDate?: string;
+  /** Per-milestone USDC allocation (optional; set by creator on vault creation). */
+  amount?: string;
   evidenceUrl?: string;
 }
 
@@ -100,6 +87,8 @@ export interface Vault {
   contractAddress: string;
   milestones: Milestone[];
   transactions: VaultTransaction[];
+  /** Set by the API once a vault is cancelled by its creator. */
+  cancelledAt?: string;
 }
 
 /**

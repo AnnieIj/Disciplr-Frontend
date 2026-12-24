@@ -374,7 +374,7 @@ export function WalletProvider({ children, adapter = defaultFreighterAdapter }: 
             dispatch({ type: 'CONNECT_SUCCESS', payload: { address: pubKey, network: activeNetwork } });
             await fetchNetworkAndBalance(pubKey, seq, activeNetwork);
             if (!demoModeRef.current) {
-                void authSignIn(pubKey).catch(() => {
+                void authSignIn(pubKey)?.catch(() => {
                     // Leave session anonymous on auth failure; protected API calls will 401.
                 });
             }
@@ -420,15 +420,15 @@ export function WalletProvider({ children, adapter = defaultFreighterAdapter }: 
         }
 
         void fetchNetworkAndBalance(address, undefined, activeNetwork);
+
+        // Re-bind the session for the switched account (demo mode never calls /auth/*).
+        void authSignOut();
+        if (!demoModeRef.current) {
+            void authSignIn(address)?.catch(() => {
+                // sign-in failure leaves session anonymous; API calls will surface 401.
+            });
+        }
     }, [fetchNetworkAndBalance]);
-                // Best-effort logout + wipe tokens for the previous session before switching.
-                void authSignOut();
-                // Re-bind session for the new address (demo mode never calls /auth/*).
-                if (!demoModeRef.current) {
-                    void authSignIn(address).catch(() => {
-                        // sign-in failure leaves session anonymous; API calls will surface 401.
-                    });
-                }
 
     useWalletWatcher({
         enabled: !!state.address && !state.isDemo,
@@ -463,10 +463,10 @@ export function WalletProvider({ children, adapter = defaultFreighterAdapter }: 
                 await adapter.setAllowed();
                 if (seq !== operationSeqRef.current) return false;
 
-                const access = await requestAccess();
+                const access = await adapter.requestAccess();
                 if (seq !== operationSeqRef.current) return false;
 
-                if (!access) {
+                if (!access || !access.address) {
                     const errorMsg = 'Wallet access denied.';
                     dispatch({ type: 'CONNECT_ERROR', payload: { error: errorMsg } });
                     recordWalletTelemetry({
@@ -484,7 +484,9 @@ export function WalletProvider({ children, adapter = defaultFreighterAdapter }: 
                 if (seq !== operationSeqRef.current) return false;
 
                 if (!pubKey || addrError) {
-                    const errorMsg = addrError || 'Failed to get wallet address.';
+                    const errorMsg = addrError
+                        ? String(addrError)
+                        : 'Failed to get wallet address.';
                     dispatch({ type: 'CONNECT_ERROR', payload: { error: errorMsg } });
                     recordWalletTelemetry({
                         event: 'wallet.connect.failure',
@@ -503,7 +505,7 @@ export function WalletProvider({ children, adapter = defaultFreighterAdapter }: 
                 setDemoMode(false);
                 persistDemoSession(false);
                 lastKnownAddressRef.current = pubKey;
-                const netDetails = await getNetworkDetails();
+                const netDetails = await adapter.getNetworkDetails();
                 if (seq !== operationSeqRef.current) return false;
 
                 const activeNetwork = normalizeNetwork(netDetails.network);
@@ -512,7 +514,7 @@ export function WalletProvider({ children, adapter = defaultFreighterAdapter }: 
                 dispatch({ type: 'CONNECT_SUCCESS', payload: { address: pubKey, network: activeNetwork } });
                 await fetchNetworkAndBalance(pubKey, seq, activeNetwork);
                 if (!demoModeRef.current) {
-                    void authSignIn(pubKey).catch(() => {
+                    void authSignIn(pubKey)?.catch(() => {
                         // Leave session anonymous on auth failure; protected API calls will 401.
                     });
                 }

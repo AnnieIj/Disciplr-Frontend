@@ -1,4 +1,5 @@
-import { AlertTriangle, CheckCircle2, Clock3 } from 'lucide-react';
+import { useLocale, useT, type MessageKey, type TranslateFn } from "../i18n";
+import { AlertTriangle, CheckCircle2, Clock3, RotateCcw } from 'lucide-react';
 import { useWallet } from '../context/WalletContext';
 import type { WalletNetwork } from '../context/WalletContext';
 import { Text } from './Text';
@@ -13,7 +14,7 @@ import {
 import { formatDateTime, formatUsdc } from '../utils/format';
 import './FundReleaseStatus.css';
 
-export type FundReleaseOutcome = 'released' | 'redirected' | 'pending';
+export type FundReleaseOutcome = 'released' | 'redirected' | 'returned' | 'pending';
 
 export interface SettlementTransaction {
   hash?: string;
@@ -62,36 +63,41 @@ function networkLabel(network: WalletNetwork | null | undefined): string {
   return network === 'PUBLIC' ? 'mainnet' : 'testnet';
 }
 
-function formatTimestamp(timestamp?: string): string {
+function formatTimestamp(t: TranslateFn, locale: string, timestamp?: string): string {
   if (!timestamp) {
-    return 'Pending confirmation';
+    return t("vault.detail.pendingConfirmation");
   }
 
   const parsed = new Date(timestamp);
   if (!Number.isFinite(parsed.getTime())) {
-    return 'Unknown';
+    return t("vault.detail.unknown");
   }
 
-  return formatDateTime(parsed);
+  return formatDateTime(parsed, undefined, locale);
 }
 
 const OUTCOME_COPY = {
   released: {
-    title: 'Funds released',
-    description: 'USDC was released to the success destination.',
+    title: "vault.detail.releasedTitle",
+    description: "vault.detail.releasedBody",
     icon: CheckCircle2,
   },
   redirected: {
-    title: 'Funds redirected',
-    description: 'USDC was redirected to the failure destination.',
+    title: "vault.detail.redirectedTitle",
+    description: "vault.detail.redirectedBody",
     icon: AlertTriangle,
   },
+  returned: {
+    title: "vault.detail.returnedTitle",
+    description: "vault.detail.returnedBody",
+    icon: RotateCcw,
+  },
   pending: {
-    title: 'Settlement pending',
-    description: 'USDC remains locked until validation or deadline settlement completes.',
+    title: "vault.detail.pendingTitle",
+    description: "vault.detail.pendingBody",
     icon: Clock3,
   },
-} satisfies Record<FundReleaseOutcome, { title: string; description: string; icon: typeof CheckCircle2 }>;
+} satisfies Record<FundReleaseOutcome, { title: MessageKey; description: MessageKey; icon: typeof CheckCircle2 }>;
 
 export function FundReleaseStatus({
   outcome,
@@ -101,6 +107,8 @@ export function FundReleaseStatus({
   transaction,
   network,
 }: FundReleaseStatusProps) {
+  const t = useT();
+  const { locale } = useLocale();
   const { network: walletNetwork } = useWallet();
   const copy = OUTCOME_COPY[outcome] ?? OUTCOME_COPY.pending;
   const Icon = copy.icon;
@@ -115,9 +123,9 @@ export function FundReleaseStatus({
 
   const displayAmount =
     typeof amount === 'number' && Number.isFinite(amount) && amount >= 0
-      ? formatUsdc(amount)
-      : 'Unavailable';
-  const displayCurrency = isValidCurrency(currency) ? currency : 'UNKNOWN';
+      ? formatUsdc(amount, { locale })
+      : t("vault.detail.unavailable");
+  const displayCurrency = isValidCurrency(currency) ? currency : t("vault.detail.unknownCurrency");
   const safeDestination =
     typeof destinationAddress === 'string' && destinationAddress.length > 0
       ? destinationAddress
@@ -127,7 +135,7 @@ export function FundReleaseStatus({
   return (
     <section
       className={`fund-release-status fund-release-status--${outcome}`}
-      aria-label={`Fund settlement status: ${copy.title}`}
+      aria-label={t("vault.detail.settlementAria", { status: t(copy.title) })}
     >
       <div className="fund-release-status__header">
         <span
@@ -138,17 +146,17 @@ export function FundReleaseStatus({
         </span>
         <div>
           <Text role="title" as="h2" className="fund-release-status__title">
-            {copy.title}
+            {t(copy.title)}
           </Text>
           <Text role="body" as="p" className="fund-release-status__description">
-            {copy.description}
+            {t(copy.description)}
           </Text>
         </div>
       </div>
 
       {outcome === 'pending' ? (
         <Text role="body" as="p" className="fund-release-status__pending-copy">
-          Settlement transaction details will appear after funds are released or redirected.
+          {t("vault.detail.settlementDetails")}
         </Text>
       ) : (
         <>
@@ -156,17 +164,15 @@ export function FundReleaseStatus({
             <p
               className="fund-release-status__network-warning"
               role="status"
-              aria-label="Network mismatch notice"
+              aria-label={t("vault.detail.networkMismatch")}
             >
-              This settlement belongs to the {networkLabel(network)} contract, but your wallet is
-              connected to {networkLabel(walletNetwork)}. Transaction explorer links may not match
-              the network your wallet expects.
+              {t("vault.detail.networkMismatchBody", { network: networkLabel(network), walletNetwork: networkLabel(walletNetwork) })}
             </p>
           )}
           <div className="fund-release-status__grid">
             <div className="fund-release-status__field">
               <Text role="caption" as="span" className="fund-release-status__label">
-                Destination
+                {t("vault.detail.destination")}
               </Text>
               {safeDestination ? (
                 <Text
@@ -174,22 +180,22 @@ export function FundReleaseStatus({
                   as="span"
                   className="fund-release-status__value"
                   title={safeDestination}
-                  aria-label={`Destination address ${safeDestination}`}
+                  aria-label={t("vault.detail.destinationAria", { address: safeDestination })}
                 >
                   {truncateMiddle(safeDestination)}
                   {!destinationVerified && (
-                    <span className="fund-release-status__unverified"> (unverified)</span>
+                    <span className="fund-release-status__unverified"> {t("vault.detail.unverified")}</span>
                   )}
                 </Text>
               ) : (
                 <Text role="caption" as="span" className="fund-release-status__label">
-                  Not available
+                  {t("vault.detail.notAvailable")}
                 </Text>
               )}
             </div>
             <div className="fund-release-status__field">
               <Text role="caption" as="span" className="fund-release-status__label">
-                Amount
+                {t("common.amount")}
               </Text>
               <Text role="mono" as="span" className="fund-release-status__value">
                 {displayAmount} {displayCurrency}
@@ -197,32 +203,32 @@ export function FundReleaseStatus({
             </div>
             <div className="fund-release-status__field">
               <Text role="caption" as="span" className="fund-release-status__label">
-                Settled
+                {t("vault.detail.settled")}
               </Text>
               <Text role="caption" as="span" className="fund-release-status__value">
-                {formatTimestamp(transaction?.timestamp)}
+                {formatTimestamp(t, locale, transaction?.timestamp)}
               </Text>
             </div>
             <div className="fund-release-status__field">
               <Text role="caption" as="span" className="fund-release-status__label">
-                Transaction
+                {t("vault.detail.transaction")}
               </Text>
               {validHash && hash && txExplorerUrl ? (
                 <SafeLink
                   className="fund-release-status__link"
                   href={txExplorerUrl}
                   title={hash}
-                  aria-label={`View transaction ${hash} on Stellar ${explorerNetwork === 'PUBLIC' ? 'Public' : 'Testnet'} explorer`}
+                  aria-label={t("vault.detail.txExplorer", { hash, network: explorerNetwork === "PUBLIC" ? "Public" : "Testnet" })}
                 >
                   {truncateMiddle(hash, 8, 6)}
                 </SafeLink>
               ) : hash ? (
                 <Text role="caption" as="span" className="fund-release-status__label">
-                  Invalid transaction hash
+                  {t("vault.detail.invalidHash")}
                 </Text>
               ) : (
                 <Text role="caption" as="span" className="fund-release-status__label">
-                  Pending transaction
+                  {t("vault.detail.pendingTx")}
                 </Text>
               )}
             </div>

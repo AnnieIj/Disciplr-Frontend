@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
   computeAnalyticsKpis,
+  computeCapitalFlow,
   formatCurrency,
   formatPercentage,
   type AnalyticsDataPoint,
 } from '../analyticsKpis'
+import type { VaultActivityRecord } from '../../services/vaultService'
 
 const currentFixture: AnalyticsDataPoint[] = [
   { name: 'W1', success: 80, failed: 20, capital: 1000, milestones: 2 },
@@ -184,5 +186,54 @@ describe('formatCurrency', () => {
     expect(formatCurrency(12449.4)).toBe('$12,449')
     expect(formatCurrency(3200)).toBe('$3,200')
     expect(formatCurrency(0)).toBe('$0')
+  })
+})
+
+describe('computeCapitalFlow', () => {
+  const record = (overrides: Partial<VaultActivityRecord>): VaultActivityRecord => ({
+    id: 'tx',
+    type: 'release',
+    vault: 'Vault',
+    amount: 0,
+    fee: null,
+    block: 1,
+    hash: 'hash',
+    status: 'confirmed',
+    from: 'sender',
+    to: 'destination',
+    timestamp: new Date('2025-01-15T12:00:00'),
+    memo: '',
+    ...overrides,
+  })
+
+  it('sums confirmed activity with exact stroop arithmetic and distinct destinations', () => {
+    const result = computeCapitalFlow([
+      record({ id: 'release-1', amount: 0.1234567, to: 'same-address', fee: 0.0000001 }),
+      record({ id: 'release-2', amount: 1.0000001, to: 'same-address' }),
+      record({ id: 'release-failed', amount: 100, status: 'failed' }),
+      record({ id: 'release-pending', amount: 100, status: 'pending' }),
+      record({ id: 'redirect', type: 'redirect', amount: 0.25, to: 'failure-address' }),
+    ])
+
+    expect(result.releasedAmount).toBe('1.1234568')
+    expect(result.redirectedAmount).toBe('0.25')
+    expect(result.releasedDestinations).toBe(1)
+    expect(result.redirectedDestinations).toBe(1)
+    expect(result.feeAmount).toBe('0.0000001')
+    expect(result.hasFeeData).toBe(true)
+    expect(result.releasedShare).toBe(81.8)
+    expect(result.redirectedShare).toBe(18.2)
+  })
+
+  it('hides fee data when confirmed activity has no reported fees and applies an inclusive date range', () => {
+    const result = computeCapitalFlow([
+      record({ id: 'in-range', amount: 1, fee: null }),
+      record({ id: 'before', amount: 10, timestamp: new Date('2025-01-14T23:59:59') }),
+      record({ id: 'after', amount: 10, timestamp: new Date('2025-01-16T00:00:00') }),
+    ], { from: new Date('2025-01-15T00:00:00'), to: new Date('2025-01-15T00:00:00') })
+
+    expect(result.releasedAmount).toBe('1')
+    expect(result.hasFeeData).toBe(false)
+    expect(result.feeAmount).toBe('0')
   })
 })

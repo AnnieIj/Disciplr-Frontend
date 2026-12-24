@@ -4,7 +4,11 @@ import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import VaultTransactions from '../VaultTransactions';
 import * as vaultService from '../../services/vaultService';
 import * as csvUtils from '../../utils/csv';
-import { DEFAULT_VALIDATION_HISTORY_PAGE_SIZE } from '../../utils/pageSizePref';
+import {
+  DEFAULT_VAULT_TRANSACTIONS_PAGE_SIZE,
+  VALIDATION_HISTORY_PAGE_SIZE_STORAGE_KEY,
+  VAULT_TRANSACTIONS_PAGE_SIZE_STORAGE_KEY,
+} from '../../utils/pageSizePref';
 import type { Vault, VaultTransaction } from '../../types/vault';
 
 vi.mock('../../utils/csv', async (importOriginal) => {
@@ -301,7 +305,7 @@ describe('VaultTransactions pagination', () => {
     await renderWithTransactions(25);
 
     const rows = screen.getAllByTestId(/^vault-tx-/);
-    expect(rows).toHaveLength(DEFAULT_VALIDATION_HISTORY_PAGE_SIZE);
+    expect(rows).toHaveLength(DEFAULT_VAULT_TRANSACTIONS_PAGE_SIZE);
     // Newest-first: tx-25 down to tx-16 on page 1.
     expect(rows[0]).toHaveAttribute('data-testid', 'vault-tx-tx-25');
     expect(rows[rows.length - 1]).toHaveAttribute('data-testid', 'vault-tx-tx-16');
@@ -358,9 +362,83 @@ describe('VaultTransactions pagination', () => {
     expect(screen.getByRole('columnheader', { name: /When/i })).toHaveAttribute('aria-sort', 'ascending');
     expect(screen.getByText('Page 1 of 3')).toBeInTheDocument();
     const rows = screen.getAllByTestId(/^vault-tx-/);
-    expect(rows).toHaveLength(DEFAULT_VALIDATION_HISTORY_PAGE_SIZE);
+    expect(rows).toHaveLength(DEFAULT_VAULT_TRANSACTIONS_PAGE_SIZE);
     // Oldest-first after the toggle: tx-1 is now the first row.
     expect(rows[0]).toHaveAttribute('data-testid', 'vault-tx-tx-1');
+  });
+
+  it('renders a visible Page size label tied via htmlFor to the select', async () => {
+    await renderWithTransactions(25);
+
+    const select = screen.getByLabelText('Page size') as HTMLSelectElement;
+    const label = screen.getByText('Page size');
+
+    expect(label.tagName).toBe('LABEL');
+    expect(label).toBeVisible();
+    expect(label).toHaveAttribute('for', select.id);
+    expect(select.value).toBe(String(DEFAULT_VAULT_TRANSACTIONS_PAGE_SIZE));
+  });
+
+  it('persists a selected page size under vault-transactions-page-size and not validation-history-page-size', async () => {
+    await renderWithTransactions(25);
+
+    const select = screen.getByLabelText('Page size') as HTMLSelectElement;
+    fireEvent.change(select, { target: { value: '25' } });
+
+    expect(select.value).toBe('25');
+    expect(window.localStorage.getItem(VAULT_TRANSACTIONS_PAGE_SIZE_STORAGE_KEY)).toBe('25');
+    expect(window.localStorage.getItem(VALIDATION_HISTORY_PAGE_SIZE_STORAGE_KEY)).toBeNull();
+    expect(screen.getAllByTestId(/^vault-tx-/)).toHaveLength(25);
+  });
+
+  it('ignores validation-history-page-size and falls back to default when stored vault-transactions-page-size is invalid', async () => {
+    window.localStorage.setItem(VALIDATION_HISTORY_PAGE_SIZE_STORAGE_KEY, '50');
+    window.localStorage.setItem(VAULT_TRANSACTIONS_PAGE_SIZE_STORAGE_KEY, '999');
+
+    await renderWithTransactions(25);
+
+    const select = screen.getByLabelText('Page size') as HTMLSelectElement;
+    expect(select.value).toBe(String(DEFAULT_VAULT_TRANSACTIONS_PAGE_SIZE));
+    expect(screen.getAllByTestId(/^vault-tx-/)).toHaveLength(DEFAULT_VAULT_TRANSACTIONS_PAGE_SIZE);
+  });
+
+  it('recomputes a valid page and keeps the first visible row on screen when changing size from page 3', async () => {
+    await renderWithTransactions(25, '/vaults/1/transactions?page=3');
+
+    expect(screen.getByText('Page 3 of 3')).toBeInTheDocument();
+    // On page 3 (size 10, newest-first), first visible row is index 20 -> tx-5.
+    const firstRowBefore = screen.getAllByTestId(/^vault-tx-/)[0];
+    expect(firstRowBefore).toHaveAttribute('data-testid', 'vault-tx-tx-5');
+
+    fireEvent.change(screen.getByLabelText('Page size'), { target: { value: '25' } });
+
+    expect(screen.getByTestId('location-search')).toHaveTextContent('');
+    expect(screen.getAllByTestId(/^vault-tx-/)).toHaveLength(25);
+    expect(screen.getByTestId('vault-tx-tx-5')).toBeInTheDocument();
+  });
+
+  it('recomputes the page to keep the first visible row on screen across multi-page resizes', async () => {
+    await renderWithTransactions(60, '/vaults/1/transactions?page=4');
+
+    // Page 4 at size 10 shows indices 30..39 -> newest-first: tx-30..tx-21.
+    expect(screen.getByText('Page 4 of 6')).toBeInTheDocument();
+    expect(screen.getAllByTestId(/^vault-tx-/)[0]).toHaveAttribute('data-testid', 'vault-tx-tx-30');
+
+    // Switching to size 25: floor(30 / 25) + 1 = page 2 (indices 25..49 -> tx-35..tx-11).
+    fireEvent.change(screen.getByLabelText('Page size'), { target: { value: '25' } });
+
+    expect(screen.getByText('Page 2 of 3')).toBeInTheDocument();
+    expect(screen.getByTestId('location-search')).toHaveTextContent('?page=2');
+    expect(screen.getByTestId('vault-tx-tx-30')).toBeInTheDocument();
+    expect(screen.getAllByTestId(/^vault-tx-/)[0]).toHaveAttribute('data-testid', 'vault-tx-tx-35');
+
+    // Switching back to size 10 from page 2 (first visible index 25 -> tx-35):
+    // floor(25 / 10) + 1 = page 3 (indices 20..29 -> tx-40..tx-31).
+    fireEvent.change(screen.getByLabelText('Page size'), { target: { value: '10' } });
+
+    expect(screen.getByText('Page 3 of 6')).toBeInTheDocument();
+    expect(screen.getByTestId('location-search')).toHaveTextContent('?page=3');
+    expect(screen.getByTestId('vault-tx-tx-35')).toBeInTheDocument();
   });
 });
 
@@ -393,7 +471,7 @@ describe('VaultTransactions CSV export', () => {
 
     // Only the first page is rendered.
     expect(screen.getAllByTestId(/^vault-tx-/)).toHaveLength(
-      DEFAULT_VALIDATION_HISTORY_PAGE_SIZE
+      DEFAULT_VAULT_TRANSACTIONS_PAGE_SIZE
     );
 
     const getVaultSpy = vi.spyOn(vaultService, 'getVault');
@@ -585,7 +663,7 @@ describe('VaultTransactions type and status filters', () => {
     fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'confirmed' } });
 
     expect(screen.getByText('Page 1 of 2')).toBeInTheDocument();
-    expect(screen.getAllByTestId(/^vault-tx-/)).toHaveLength(DEFAULT_VALIDATION_HISTORY_PAGE_SIZE);
+    expect(screen.getAllByTestId(/^vault-tx-/)).toHaveLength(DEFAULT_VAULT_TRANSACTIONS_PAGE_SIZE);
   });
 
   it('shows filtered empty state when nothing matches and clears filters on button click', async () => {

@@ -13,6 +13,10 @@ export interface CreateVaultFormValues {
 export interface CreateVaultMilestoneInput {
   title: string;
   criteria: string;
+  /** Per-milestone USDC amount entered by the user (optional; empty = auto-split). */
+  amount?: string;
+  /** ISO-8601 due date for this milestone (optional). */
+  dueDate?: string;
 }
 
 export const VALIDATION_CODES = [
@@ -29,11 +33,16 @@ export const VALIDATION_CODES = [
   "verifier.sameAsSuccess",
   "verifier.sameAsFailure",
   "milestones.required",
+  "milestones.amountMismatch",
   "milestone.title.required",
   "milestone.title.unique",
   "milestone.title.tooLong",
   "milestone.criteria.required",
   "milestone.criteria.tooLong",
+  "milestone.amount.invalid",
+  "milestone.dueDate.required",
+  "milestone.dueDate.notIncreasing",
+  "milestone.dueDate.afterDeadline",
 ] as const;
 
 export type ValidationCode = (typeof VALIDATION_CODES)[number];
@@ -46,6 +55,8 @@ export interface ValidationIssue {
 export interface CreateVaultMilestoneRowErrors {
   title?: ValidationIssue;
   criteria?: ValidationIssue;
+  amount?: ValidationIssue;
+  dueDate?: ValidationIssue;
 }
 
 export interface CreateVaultMilestoneErrors {
@@ -81,6 +92,7 @@ const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f]/;
 
 import { isValidStellarAddress, isAccountAddress } from './stellarAddress';
 import { isApiEnabled } from '../services/api';
+import { usdcToStroops, sumStroops } from './allocation';
 export { isValidStellarAddress, isAccountAddress };
 
 
@@ -99,9 +111,17 @@ export function isFutureDeadline(deadline: string, now = new Date()): boolean {
  * Validates an array of milestone inputs.
  * Returns undefined when all milestones are valid.
  * Returns a CreateVaultMilestoneErrors object when validation fails.
+ *
+ * When `vaultAmount` and `vaultDeadline` are provided the function also
+ * validates that:
+ *  - Per-milestone amounts (if any are set) sum to exactly the vault amount
+ *    using integer-stroop arithmetic.
+ *  - Due dates are strictly increasing and on or before the vault deadline.
  */
 export function validateMilestones(
   milestones: CreateVaultMilestoneInput[] | undefined,
+  vaultAmount?: string,
+  vaultDeadline?: string,
 ): CreateVaultMilestoneErrors | undefined {
   if (!milestones || milestones.length === 0) {
     return { form: { code: "milestones.required" } };
@@ -115,6 +135,26 @@ export function validateMilestones(
   }
   const hasDuplicates = Object.values(titleCounts).some((count) => count > 1);
 
+  // Determine whether the user has provided any explicit amounts / due dates
+  const anyAmountSet = milestones.some((m) => (m.amount ?? '').trim() !== '');
+  const anyDueDateSet = milestones.some((m) => (m.dueDate ?? '').trim() !== '');
+
+  // Validate amount sum when vault total is known
+  let amountSumError: ValidationIssue | undefined;
+  if (anyAmountSet && vaultAmount) {
+    const totalStroops = usdcToStroops(vaultAmount);
+    const milestoneStroops = milestones.map((m) =>
+      usdcToStroops((m.amount ?? '').trim() || '0'),
+    );
+    const milestoneSum = sumStroops(milestoneStroops);
+    if (milestoneSum !== totalStroops) {
+      amountSumError = { code: "milestones.amountMismatch" };
+    }
+  }
+
+  // Validate due-date ordering when any are present
+  const deadlineMs = vaultDeadline ? new Date(vaultDeadline).getTime() : undefined;
+
   const rowErrors: CreateVaultMilestoneRowErrors[] = milestones.map((m, i) => {
     const rowError: CreateVaultMilestoneRowErrors = {};
 
@@ -122,20 +162,57 @@ export function validateMilestones(
       rowError.title = { code: "milestone.title.unique" };
     } else if (!m.title.trim()) {
       rowError.title = { code: "milestone.title.required" };
+    } else if (m.title.trim().length > MILESTONE_TITLE_MAX) {
+      rowError.title = { code: "milestone.title.tooLong", params: { max: MILESTONE_TITLE_MAX } };
     }
 
     if (!m.criteria.trim()) {
       rowError.criteria = { code: "milestone.criteria.required" };
+    } else if (m.criteria.trim().length > MILESTONE_CRITERIA_MAX) {
+      rowError.criteria = { code: "milestone.criteria.tooLong", params: { max: MILESTONE_CRITERIA_MAX } };
+    }
+
+    if (anyAmountSet) {
+      const rawAmt = (m.amount ?? '').trim();
+      if (rawAmt !== '' && !isValidUsdcAmount(rawAmt)) {
+        rowError.amount = { code: "milestone.amount.invalid" };
+      }
+    }
+
+    if (anyDueDateSet) {
+      const rawDate = (m.dueDate ?? '').trim();
+      if (!rawDate) {
+        rowError.dueDate = { code: "milestone.dueDate.required" };
+      } else {
+        const ms = new Date(rawDate).getTime();
+        if (!Number.isFinite(ms)) {
+          rowError.dueDate = { code: "milestone.dueDate.required" };
+        } else {
+          // Check strictly increasing
+          if (i > 0) {
+            const prevRaw = (milestones[i - 1].dueDate ?? '').trim();
+            const prevMs = prevRaw ? new Date(prevRaw).getTime() : NaN;
+            if (Number.isFinite(prevMs) && ms <= prevMs) {
+              rowError.dueDate = { code: "milestone.dueDate.notIncreasing" };
+            }
+          }
+          // Check on or before vault deadline
+          if (deadlineMs !== undefined && Number.isFinite(deadlineMs) && ms > deadlineMs) {
+            rowError.dueDate = { code: "milestone.dueDate.afterDeadline" };
+          }
+        }
+      }
     }
 
     return rowError;
   });
 
   const anyRowErrors = rowErrors.some(
-    (r) => r.title !== undefined || r.criteria !== undefined,
+    (r) => r.title !== undefined || r.criteria !== undefined || r.amount !== undefined || r.dueDate !== undefined,
   );
-  if (anyRowErrors) {
-    return { rows: rowErrors };
+
+  if (anyRowErrors || amountSumError) {
+    return { ...(amountSumError ? { form: amountSumError } : {}), rows: rowErrors };
   }
 
   return undefined;
@@ -218,7 +295,7 @@ export function validateCreateVault(
 
   // Validate milestones array only when the field is present
   if ("milestones" in values) {
-    const milestoneErrors = validateMilestones(values.milestones);
+    const milestoneErrors = validateMilestones(values.milestones, values.amount, values.deadline);
     if (milestoneErrors) {
       errors.milestones = milestoneErrors;
     }
