@@ -5,13 +5,17 @@ import NavLink from './NavLink';
 import { WalletConnectButton } from './Wallet/WalletConnectButton';
 import { toCloseHandler, toDrawerOpen } from '../utils/drawerState';
 import { useOptionalWallet } from '../context/WalletContext';
+import { Badge } from './Badge';
+import { useT } from '../i18n';
 
 interface MobileDrawerProps {
   isOpen: boolean;
   onClose: () => void;
+  pendingValidationCount: number;
 }
 
-export default function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
+export default function MobileDrawer({ isOpen, onClose, pendingValidationCount }: MobileDrawerProps) {
+  const t = useT();
   const wallet = useOptionalWallet();
   const isDemo = wallet?.isDemo ?? false;
   const resetDemo = wallet?.resetDemo ?? (() => {});
@@ -124,8 +128,22 @@ export default function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
           <NavLink to="/vaults" className="mobile-drawer-link" onClick={handleClose}>
             Vaults
           </NavLink>
-          <NavLink to="/verifier" className="mobile-drawer-link" onClick={handleClose}>
-            Verifier
+          <NavLink
+            to="/verifier"
+            className="mobile-drawer-link verifier-nav-link"
+            onClick={handleClose}
+            ariaLabel={pendingValidationCount > 0
+              ? `${t('nav.verifier')}, ${pendingValidationCount} pending validations`
+              : undefined}
+          >
+            {t('nav.verifier')}
+            {pendingValidationCount > 0 && (
+              <span aria-hidden="true">
+                <Badge tone="info" size="sm">
+                  {pendingValidationCount > 99 ? '99+' : pendingValidationCount}
+                </Badge>
+              </span>
+            )}
           </NavLink>
           <NavLink to="/analytics" className="mobile-drawer-link" onClick={handleClose}>
             Analytics

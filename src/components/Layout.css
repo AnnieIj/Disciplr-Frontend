@@ -75,6 +75,10 @@
   color: var(--muted);
 }
 
+.verifier-nav-link {
+  gap: var(--spacing-2);
+}
+
 .header-link.active {
   color: var(--accent);
   text-decoration: underline;
